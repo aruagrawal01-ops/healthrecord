@@ -3,6 +3,10 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
+  // The page's fade-in animation makes <main> a stacking context, which would trap dialogs
+  // under Bootstrap's backdrop (screen dims and stops responding). Dialogs belong to <body>.
+  $$(".modal").forEach((m) => document.body.appendChild(m));
+
   // ---------- Theme (persisted per browser) ----------
   const root = document.documentElement;
   const applyTheme = (t) => {
