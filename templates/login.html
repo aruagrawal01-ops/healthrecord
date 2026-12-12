@@ -5,10 +5,10 @@
     <div class="auth-art">
         <a class="d-flex align-items-center gap-2 fw-bold fs-5 text-white" href="{{ url_for('auth.index') }}"><span class="brand-mark" style="background:rgba(255,255,255,.2)"><i class="bi bi-heart-pulse-fill"></i></span>MediRecord</a>
         <div>
-            <h2 class="display-6 fw-bold mb-3">Care that remembers.</h2>
-            <p class="fs-5 opacity-75 mb-4">Appointments, diagnoses, vitals and lab results, connected for every patient.</p>
+            <h2 class="display-6 fw-bold mb-3">One hospital, one record.</h2>
+            <p class="fs-5 opacity-75 mb-4">OPD, wards, lab, pharmacy and billing, all working from the same patient record.</p>
             <div class="d-flex flex-column gap-2">
-                {% for icon, text in [('calendar2-check', 'Live, clash-free appointment slots'), ('graph-up', 'Health trends from every visit'), ('shield-lock', 'Role-based access and a full audit trail')] %}
+                {% for icon, text in [('calendar2-check', 'Live, clash-free appointment slots'), ('hospital', 'Bed board that updates itself on admit and discharge'), ('receipt', 'Charges flow to the bill automatically'), ('shield-lock', 'Six roles with their own access')] %}
                 <div class="d-flex align-items-center gap-2"><i class="bi bi-{{ icon }} fs-5"></i>{{ text }}</div>
                 {% endfor %}
             </div>
@@ -26,7 +26,7 @@
             <form method="POST" id="loginForm">
                 <label class="form-label">I am a</label>
                 <div class="role-tabs mb-3">
-                    {% for value, icon, label in [('patient', 'person-heart', 'Patient'), ('doctor', 'heart-pulse', 'Doctor'), ('lab_assistant', 'eyedropper', 'Lab'), ('admin', 'shield-lock', 'Admin')] %}
+                    {% for value, icon, label in [('patient', 'person-heart', 'Patient'), ('doctor', 'heart-pulse', 'Doctor'), ('lab_assistant', 'eyedropper', 'Lab'), ('pharmacist', 'capsule', 'Pharmacy'), ('receptionist', 'person-workspace', 'Desk'), ('admin', 'shield-lock', 'Admin')] %}
                     <input type="radio" name="role" id="role-{{ value }}" value="{{ value }}" {{ 'checked' if loop.first }}>
                     <label for="role-{{ value }}"><i class="bi bi-{{ icon }}"></i>{{ label }}</label>
                     {% endfor %}
@@ -46,7 +46,7 @@
             <div class="mt-4">
                 <div class="small fw-bold text-muted mb-2">Demo accounts: click to fill</div>
                 <div class="row g-2">
-                    {% for role, user, pw, label in [('admin', 'admin', 'admin123', 'Admin'), ('doctor', 'drmehta', 'doctor123', 'Dr. Mehta'), ('lab_assistant', 'labtech', 'lab123', 'Lab: Sunita'), ('patient', 'rahul', 'patient123', 'Patient: Rahul')] %}
+                    {% for role, user, pw, label in [('admin', 'admin', 'admin123', 'Admin'), ('doctor', 'drmehta', 'doctor123', 'Dr. Mehta'), ('lab_assistant', 'labtech', 'lab123', 'Lab: Sunita'), ('patient', 'rahul', 'patient123', 'Patient: Rahul'), ('pharmacist', 'pharma', 'pharma123', 'Pharmacy: Meera'), ('receptionist', 'reception', 'reception123', 'Desk: Pallavi')] %}
                     <div class="col-6"><div class="demo-pill" data-demo="{{ role }}|{{ user }}|{{ pw }}"><b>{{ label }}</b><div class="text-muted mono">{{ user }} / {{ pw }}</div></div></div>
                     {% endfor %}
                 </div>

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty, avatar %}
+{% block title %}Pharmacy & Desk{% endblock %}
+{% block crumb %}Hospital{% endblock %}
+{% block page_title %}Pharmacy & Front Desk Accounts{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-end mb-4"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addAcc"><i class="bi bi-plus-lg me-1"></i> New account</button></div>
+{% for title, icon, rows, kind in [('Pharmacists', 'capsule', pharmacists, 'pharmacist'), ('Front desk', 'person-workspace', receptionists, 'receptionist')] %}
+<h2 class="h6 fw-bold text-muted text-uppercase mb-3"><i class="bi bi-{{ icon }} me-1"></i>{{ title }}</h2>
+<div class="row g-3 mb-4 stagger">
+    {% for a in rows %}
+    <div class="col-md-6 col-xl-3">
+        <div class="card-x lift h-100"><div class="card-body">
+            <div class="d-flex align-items-center gap-3 mb-3">{{ avatar(a.full_name) }}
+                <div class="min-w-0 flex-grow-1"><div class="cell-main text-truncate">{{ a.full_name }}</div><div class="cell-sub">@{{ a.username }}</div></div>{{ status('Active' if a.is_active else 'Inactive') }}</div>
+            <div class="row g-2 mb-3">
+                <div class="col-6"><div class="vital"><div class="k">{{ 'Dispensed' if kind == 'pharmacist' else 'Receipts' }}</div><div class="v">{{ a.work }}</div></div></div>
+                <div class="col-6"><div class="vital"><div class="k">{{ 'Licence' if kind == 'pharmacist' else 'Collected' }}</div><div class="v fs-6 text-truncate">{{ a.license_no if kind == 'pharmacist' else (a.collected|inr) }}</div></div></div>
+            </div>
+            <div class="small text-muted mb-3"><i class="bi bi-telephone"></i> {{ a.phone or '-' }}{% if kind == 'receptionist' %} &middot; {{ a.desk or '' }}{% endif %} &middot; last active {{ a.last_at.strftime('%d %b') if a.last_at else 'never' }}</div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-ghost btn-sm flex-grow-1" data-bs-toggle="modal" data-bs-target="#resetPw" data-user="{{ a.user_id }}" data-label="{{ a.full_name }}"><i class="bi bi-key"></i> Password</button>
+                <form method="POST" action="{{ url_for('admin.toggle_account', user_id=a.user_id) }}" class="flex-grow-1"><button class="btn btn-sm w-100 {{ 'btn-danger-soft' if a.is_active else 'btn-soft' }}">{{ 'Deactivate' if a.is_active else 'Activate' }}</button></form>
+            </div>
+        </div></div>
+    </div>
+    {% else %}<div class="col-12"><div class="card-x">{{ empty(icon, 'No accounts yet.') }}</div></div>{% endfor %}
+</div>
+{% endfor %}
+<div class="modal fade" id="addAcc" tabindex="-1" aria-labelledby="addAccTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0" method="POST" style="border-radius:20px">
+            <div class="modal-header border-0"><h5 class="modal-title fw-bold" id="addAccTitle">New staff login</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-12"><label class="form-label">Role</label><select class="form-select" name="role"><option value="pharmacist">Pharmacist</option><option value="receptionist">Front desk / billing</option></select></div>
+                <div class="col-12"><label class="form-label">Full name</label><input class="form-control" name="full_name" required></div>
+                <div class="col-md-6"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
+                <div class="col-md-6"><label class="form-label">Phone</label><input class="form-control" name="phone"></div>
+                <div class="col-md-6"><label class="form-label">Email</label><input type="email" class="form-control" name="email" required></div>
+                <div class="col-md-6"><label class="form-label">Password</label><input type="password" class="form-control" name="password" minlength="6" required></div>
+                <div class="col-12"><label class="form-label">Licence number (pharmacist) or desk (front desk)</label><input class="form-control" name="extra"></div>
+            </div>
+            <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Create account</button></div>
+        </form>
+    </div>
+</div>
+{% include "admin/_reset_password_modal.html" %}
+{% endblock %}

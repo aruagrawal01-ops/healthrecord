@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Bed Board{% endblock %}
+{% block crumb %}In-patients{% endblock %}
+{% block page_title %}Bed Board{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3 small">
+    <span class="badge-soft st-available">Free</span><span class="badge-soft st-occupied">Occupied</span><span class="badge-soft st-maintenance">Maintenance</span>
+    <span class="text-muted ms-auto">Click an occupied bed to open the admission.</span>
+</div>
+{% for w in wards %}
+<div class="card-x mb-3">
+    <div class="card-head flex-wrap">
+        <h2><span class="icon-chip {{ ['', 'violet', 'coral', 'amber', 'sky'][loop.index0 % 5] }}"><i class="bi bi-hospital"></i></span>{{ w.ward }}
+            <span class="small text-muted fw-normal ms-1">{{ w.ward_type }} &middot; floor {{ w.floor }} &middot; {{ w.daily_rate|inr }}/day{% if w.department %} &middot; {{ w.department }}{% endif %}</span></h2>
+        <span class="small fw-bold">{{ w.occupied }}/{{ w.total_beds }} occupied</span>
+    </div>
+    <div class="card-body">
+        <div class="bed-grid">
+            {% for b in by_ward.get(w.ward_id, []) %}
+                {% if b.admission_id %}
+                <a class="bed occupied text-body" href="{{ url_for('reception.admission_detail', admission_id=b.admission_id) }}">
+                    <div class="no"><i class="bi bi-person-fill"></i>{{ b.bed_number }}</div><div class="who">{{ b.patient_name }}</div><div class="who">day {{ b.days_in + 1 }}</div>
+                </a>
+                {% else %}
+                <div class="bed {{ b.status|lower }}"><div class="no"><i class="bi bi-{{ 'tools' if b.status == 'Maintenance' else 'check-circle' }}"></i>{{ b.bed_number }}</div><div class="who">{{ b.status }}</div></div>
+                {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}

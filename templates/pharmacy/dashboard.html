@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros.html" import stat, empty %}
+{% block title %}Pharmacy{% endblock %}
+{% block page_title %}Pharmacy Dashboard{% endblock %}
+{% block content %}
+<div class="hero mb-4">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-8">
+            <h2>Good to see you, {{ current_name.split()[0] }}</h2>
+            <p>{{ stats.pending }} prescription line{{ '' if stats.pending == 1 else 's' }} for {{ stats.pending_patients }} patient{{ '' if stats.pending_patients == 1 else 's' }} are waiting at the counter{% if stats.alerts %}, and {{ stats.alerts }} medicine{{ '' if stats.alerts == 1 else 's' }} need attention{% endif %}.</p>
+        </div>
+        <div class="col-lg-4 text-lg-end"><a href="{{ url_for('pharmacy.queue') }}" class="btn btn-light"><i class="bi bi-prescription2 me-1"></i> Open the queue</a></div>
+    </div>
+</div>
+<div class="row g-3 mb-4 stagger">
+    <div class="col-6 col-xl-3">{{ stat('prescription2', 'g1', stats.pending, 'Lines to dispense') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('bag-check', 'g3', stats.today, 'Dispensed today') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('exclamation-triangle', 'g2', stats.alerts, 'Stock alerts') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('box-seam', 'g4', stats.medicines, 'Medicines stocked', '', 'Stock value ' ~ (stats.stock_value|inr)) }}</div>
+</div>
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-bar-chart"></i></span>Lines dispensed, last 14 days</h2></div>
+            <div class="card-body"><div style="height:260px"><canvas id="dailyChart"></canvas></div></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-capsule"></i></span>Top movers (30 days)</h2></div>
+            <div class="card-body"><div style="height:260px"><canvas id="topChart"></canvas></div></div>
+        </div>
+    </div>
+</div>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-people"></i></span>Waiting at the counter</h2><a href="{{ url_for('pharmacy.queue') }}" class="small fw-semibold">View all</a></div>
+            <div class="card-body">
+                {% for q in queue %}
+                <div class="d-flex align-items-center gap-3 {{ 'mb-3' if not loop.last }}">
+                    <span class="badge-soft {{ 'st-completed' if q.ready else 'st-inactive' }}">{{ q.lines }} item{{ '' if q.lines == 1 else 's' }}</span>
+                    <div class="flex-grow-1 min-w-0"><div class="fw-semibold">{{ q.patient_name }}</div><div class="small text-muted">{{ q.doctor_name }} &middot; {{ q.prescribed_at.strftime('%d %b %H:%M') }}</div></div>
+                    {% if not q.ready %}<span class="small text-danger fw-semibold">stock issue</span>{% endif %}
+                </div>
+                {% else %}{{ empty('check2-all', 'Nobody waiting. All caught up!') }}{% endfor %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-exclamation-octagon"></i></span>Stock alerts</h2><a href="{{ url_for('pharmacy.inventory') }}" class="small fw-semibold">Inventory</a></div>
+            <div class="card-body">
+                {% for a in alerts %}
+                <div class="d-flex align-items-center gap-3 {{ 'mb-3' if not loop.last }}">
+                    <span class="badge-soft {{ 'st-inactive' if a.alert in ['Expired', 'Out of stock'] else 'st-pending' }}">{{ a.alert }}</span>
+                    <div class="flex-grow-1 min-w-0"><div class="fw-semibold text-truncate">{{ a.name }}</div><div class="small text-muted">{{ a.stock_qty }} left (reorder at {{ a.reorder_level }}) &middot; exp {{ a.expiry_date.strftime('%d %b %Y') }}</div></div>
+                </div>
+                {% else %}{{ empty('check-circle', 'Stock looks healthy.') }}{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const daily = {{ daily|tojson }}, top = {{ top|tojson }};
+mrChart("dailyChart", { type: "bar", data: { labels: daily.labels, datasets: [{ label: "Lines dispensed", data: daily.n, backgroundColor: "#14b8a6", borderRadius: 6 }] },
+    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { ticks: { precision: 0 } } } } });
+mrChart("topChart", { type: "doughnut", data: { labels: top.labels, datasets: [{ data: top.values, backgroundColor: MR_COLORS, borderWidth: 0 }] },
+    options: { cutout: "60%", plugins: { legend: { position: "bottom" } } } });
+</script>
+{% endblock %}

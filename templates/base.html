@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}MediRecord{% endblock %} | MediRecord</title>
+    <title>{% block title %}MediRecord{% endblock %} | MediRecord HMS</title>
     <script>try{var t=localStorage.getItem("mr-theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -16,11 +16,16 @@
 <body>
 {% from "macros.html" import avatar %}
 {% set nav = {
-    'patient': [('Main', [('patient.dashboard', 'grid-1x2', 'Dashboard'), ('patient.appointments', 'calendar2-heart', 'Appointments'), ('patient.records', 'journal-medical', 'Health Records'), ('patient.lab_reports', 'clipboard2-pulse', 'Lab Reports'), ('patient.profile', 'person-vcard', 'My Profile')])],
-    'doctor': [('Main', [('doctor.dashboard', 'grid-1x2', 'Dashboard'), ('doctor.schedule', 'calendar-week', 'Weekly Schedule'), ('doctor.appointments', 'calendar2-check', 'Appointments'), ('doctor.patients', 'people', 'My Patients')])],
+    'patient': [('Main', [('patient.dashboard', 'grid-1x2', 'Dashboard'), ('patient.appointments', 'calendar2-heart', 'Appointments'), ('patient.records', 'journal-medical', 'Health Records'), ('patient.lab_reports', 'clipboard2-pulse', 'Lab Reports'), ('patient.bills', 'receipt', 'Bills & Stays'), ('patient.profile', 'person-vcard', 'My Profile')])],
+    'doctor': [('Main', [('doctor.dashboard', 'grid-1x2', 'Dashboard'), ('doctor.schedule', 'calendar-week', 'Weekly Schedule'), ('doctor.appointments', 'calendar2-check', 'Appointments'), ('doctor.patients', 'people', 'My Patients'), ('doctor.inpatients', 'hospital', 'In-patients')])],
+    'pharmacist': [('Pharmacy', [('pharmacy.dashboard', 'grid-1x2', 'Dashboard'), ('pharmacy.queue', 'prescription2', 'Dispensing Queue'), ('pharmacy.inventory', 'box-seam', 'Inventory'), ('pharmacy.history', 'clock-history', 'Dispensed')])],
+    'receptionist': [('Front desk', [('reception.dashboard', 'grid-1x2', 'Dashboard'), ('reception.patients', 'person-lines-fill', 'Patients'), ('reception.appointments', 'calendar2-plus', 'OPD Booking')]),
+                     ('In-patients', [('reception.admissions', 'hospital', 'Admissions'), ('reception.beds', 'grid-3x3-gap', 'Bed Board')]),
+                     ('Accounts', [('reception.billing', 'receipt-cutoff', 'Billing')])],
     'lab_assistant': [('Main', [('lab.dashboard', 'grid-1x2', 'Dashboard'), ('lab.pending_tests', 'hourglass-split', 'Pending Tests'), ('lab.report_history', 'clock-history', 'Upload History')])],
     'admin': [('Overview', [('admin.dashboard', 'grid-1x2', 'Dashboard'), ('admin.reports', 'bar-chart-line', 'Reports & Analytics')]),
               ('Manage', [('admin.appointments', 'calendar2-week', 'Appointments'), ('admin.patients', 'people', 'Patients'), ('admin.doctors', 'heart-pulse', 'Doctors'), ('admin.lab_assistants', 'eyedropper', 'Lab Staff'), ('admin.departments', 'building', 'Departments'), ('admin.announcements', 'megaphone', 'Announcements')]),
+              ('Hospital', [('admin.wards', 'hospital', 'Wards & Beds'), ('admin.staff', 'person-badge', 'Nursing Staff'), ('admin.accounts', 'capsule', 'Pharmacy & Desk'), ('admin.finance', 'cash-coin', 'Finance')]),
               ('System', [('admin.database', 'database', 'Database Explorer'), ('admin.audit_log', 'shield-check', 'Audit Log')])]
 } %}
 
@@ -47,6 +52,10 @@
                         <i class="bi bi-{{ icon }}"></i>{{ label }}
                         {% if endpoint == 'lab.pending_tests' and nav_counts.pending_tests %}<span class="count">{{ nav_counts.pending_tests }}</span>{% endif %}
                         {% if endpoint == 'doctor.dashboard' and nav_counts.today %}<span class="count">{{ nav_counts.today }}</span>{% endif %}
+                        {% if endpoint == 'doctor.inpatients' and nav_counts.inpatients %}<span class="count">{{ nav_counts.inpatients }}</span>{% endif %}
+                        {% if endpoint == 'pharmacy.queue' and nav_counts.pending_rx %}<span class="count">{{ nav_counts.pending_rx }}</span>{% endif %}
+                        {% if endpoint == 'pharmacy.inventory' and nav_counts.stock_alerts %}<span class="count">{{ nav_counts.stock_alerts }}</span>{% endif %}
+                        {% if endpoint == 'reception.billing' and nav_counts.unpaid %}<span class="count">{{ nav_counts.unpaid }}</span>{% endif %}
                     </a>
                 {% endfor %}
             {% endfor %}

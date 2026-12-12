@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty %}
+{% block title %}OPD Booking{% endblock %}
+{% block crumb %}Front desk{% endblock %}
+{% block page_title %}OPD Booking{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-xl-4">
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-calendar-plus"></i></span>Book for a patient</h2></div>
+            <div class="card-body">
+                <form method="POST" data-slot-picker data-url="{{ url_for('reception.slots') }}">
+                    <div class="mb-3"><label class="form-label" for="patient_id">Patient</label>
+                        <select class="form-select" id="patient_id" name="patient_id" required><option value="">Choose a patient</option>
+                            {% for p in patients %}<option value="{{ p.patient_id }}" {{ 'selected' if preselect == p.patient_id }}>{{ p.full_name }}{% if p.phone %} &middot; {{ p.phone }}{% endif %}</option>{% endfor %}</select></div>
+                    <div class="mb-3"><label class="form-label" for="doctor_id">Doctor</label>
+                        <select class="form-select" id="doctor_id" name="doctor_id" required><option value="">Choose a doctor</option>
+                            {% for dept, docs in departments.items() %}<optgroup label="{{ dept }}">{% for d in docs %}<option value="{{ d.doctor_id }}">{{ d.full_name }} &middot; {{ d.specialization }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+                    <div class="mb-3"><label class="form-label" for="appointment_date">Date</label><input type="date" class="form-control" id="appointment_date" name="appointment_date" min="{{ today }}" required></div>
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-end mb-2"><label class="form-label mb-0">Time slot</label><span class="slot-hint small text-muted">Pick a doctor and a date.</span></div>
+                        <div class="slot-grid"></div><input type="hidden" name="appointment_time">
+                    </div>
+                    <div class="mb-3"><label class="form-label" for="reason">Reason</label><input class="form-control" id="reason" name="reason" placeholder="e.g. Fever for 3 days"></div>
+                    <button type="submit" class="btn btn-primary w-100">Book appointment</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-8">
+        <div class="card-x">
+            <div class="card-head flex-wrap">
+                <h2><span class="icon-chip violet"><i class="bi bi-calendar-day"></i></span>OPD list</h2>
+                <form method="GET" class="d-flex gap-2"><input type="date" class="form-control form-control-sm" name="date" value="{{ day }}" onchange="this.form.submit()"></form>
+            </div>
+            <div class="table-wrap" style="max-height:640px">
+                <table class="table-x">
+                    <thead><tr><th>Time</th><th>Patient</th><th>Doctor</th><th>Reason</th><th>Status</th></tr></thead>
+                    <tbody>
+                        {% for a in rows %}
+                        <tr>
+                            <td class="fw-bold mono">{{ a.appointment_time.strftime('%H:%M') }}</td>
+                            <td><div class="cell-main">{{ a.patient_name }}</div><div class="cell-sub">{{ a.phone or '' }}</div></td>
+                            <td>{{ a.doctor_name }}<div class="cell-sub">{{ a.department }}</div></td>
+                            <td class="small">{{ a.reason or '-' }}</td>
+                            <td>{{ status(a.status) }}</td>
+                        </tr>
+                        {% else %}<tr data-empty><td colspan="5">{{ empty('calendar-x', 'No appointments on this day.') }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

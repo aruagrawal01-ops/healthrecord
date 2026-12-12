@@ -25,6 +25,16 @@
     <div class="col-6 col-xl-3">{{ stat('calendar-day', 'g4', stats.todays_appointments, "Today's Appointments") }}</div>
     <div class="col-6 col-xl-3">{{ stat('hourglass-split', 'g2', stats.pending_lab_tests, 'Pending Lab Tests') }}</div>
 </div>
+<div class="row g-3 mb-3 stagger">
+    <div class="col-6 col-xl-3">{{ stat('hospital', 'g2', hstats.occupied_beds, 'Beds occupied', '', 'of ' ~ hstats.total_beds ~ ' (' ~ ((100 * hstats.occupied_beds / (hstats.total_beds or 1))|round(1)) ~ '%)') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('cash-coin', 'g1', (hstats.collected_month / 1000)|round(1), 'Collected this month', 'k') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('receipt', 'g4', (hstats.outstanding / 1000)|round(1), 'Outstanding bills', 'k') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('capsule', 'g3', hstats.pending_rx, 'Medicines to dispense', '', hstats.stock_alerts ~ ' stock alerts') }}</div>
+</div>
+<div class="card-x mb-3">
+    <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-hospital"></i></span>Beds by ward</h2><a href="{{ url_for('admin.wards') }}" class="small fw-semibold">Wards &amp; beds</a></div>
+    <div class="card-body"><div style="height:220px"><canvas id="wardChart"></canvas></div></div>
+</div>
 <div class="row g-3 mb-4">
     {% for value, suffix, label, icon, chip, bar in [
         (kpi.completion_rate or 0, '%', 'Completion rate (30 days)', 'check2-circle', '', kpi.completion_rate or 0),
@@ -115,6 +125,11 @@
 {% endblock %}
 {% block scripts %}
 <script>
+const wardData = {{ wards|tojson }};
+mrChart("wardChart", { type: "bar", data: { labels: wardData.labels, datasets: [
+    { label: "Occupied", data: wardData.occupied, backgroundColor: "#fb7185", borderRadius: 6 },
+    { label: "Free", data: wardData.available, backgroundColor: "rgba(20,184,166,.35)", borderRadius: 6 }] },
+    options: { plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { precision: 0 } } } } });
 const monthly = {{ monthly|tojson }}, statusSplit = {{ status_split|tojson }}, depts = {{ depts|tojson }}, ages = {{ ages|tojson }};
 mrChart("monthlyChart", { type: "bar", data: { labels: monthly.labels, datasets: [
     { label: "Completed", data: monthly.completed, backgroundColor: "#14b8a6", borderRadius: 6 },

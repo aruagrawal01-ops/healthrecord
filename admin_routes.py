@@ -87,8 +87,10 @@ def dashboard():
            WHERE a.appointment_date = CURRENT_DATE ORDER BY a.appointment_time LIMIT 8"""
     )
     audit = query_all("SELECT * FROM audit_log ORDER BY changed_at DESC, log_id DESC LIMIT 5")
+    hstats = query_one("SELECT * FROM view_hospital_stats")
+    wards = query_all("SELECT ward, occupied, available, maintenance FROM view_bed_occupancy ORDER BY ward_id")
     return render_template(
-        "admin/dashboard.html", stats=stats, kpi=kpi, top_doctors=top_doctors, todays=todays, audit=audit, today=today(),
+        "admin/dashboard.html", stats=stats, kpi=kpi, hstats=hstats, wards=series(wards, "ward", "occupied", "available"), top_doctors=top_doctors, todays=todays, audit=audit, today=today(),
         monthly=series(monthly, "month", "completed", "cancelled", "scheduled"), depts=series(depts, "department", "appointments"),
         ages=series(ages, "band", "n"), status_split=series(status_split, "status", "n"),
     )
@@ -148,6 +150,14 @@ def export(name):
         "patients": """SELECT p.patient_id, p.full_name, u.username, u.email, p.gender, p.dob, fn_patient_age(p.dob) AS age, p.blood_group,
                               p.phone, p.address, u.is_active FROM patients p JOIN users u ON u.user_id = p.user_id ORDER BY p.full_name""",
         "audit-log": "SELECT * FROM audit_log ORDER BY changed_at DESC",
+        "invoices": "SELECT * FROM view_invoice_summary ORDER BY created_at DESC",
+        "admissions": """SELECT a.admission_id, p.full_name AS patient, d.full_name AS doctor, w.name AS ward, b.bed_number,
+                                a.admitted_at, a.discharged_at, a.status, a.reason
+                         FROM admissions a JOIN patients p ON p.patient_id = a.patient_id JOIN doctors d ON d.doctor_id = a.doctor_id
+                         JOIN beds b ON b.bed_id = a.bed_id JOIN wards w ON w.ward_id = b.ward_id ORDER BY a.admitted_at DESC""",
+        "medicines": "SELECT * FROM medicines ORDER BY name",
+        "staff": """SELECT s.*, w.name AS ward, dep.name AS department FROM staff s LEFT JOIN wards w ON w.ward_id = s.ward_id
+                    LEFT JOIN departments dep ON dep.department_id = s.department_id ORDER BY s.full_name""",
     }
     if name == "appointments":
         sql, params = _appointment_filter_sql()
@@ -505,6 +515,11 @@ def audit_log():
 
 # ---------------------------------------------------------------- database explorer
 EXAMPLE_QUERIES = [
+    ("View: bed occupancy by ward", "SELECT ward, ward_type, total_beds, occupied, available, occupancy_pct FROM view_bed_occupancy ORDER BY occupancy_pct DESC"),
+    ("Aggregate: revenue by category", """SELECT category, COUNT(*) AS lines, SUM(quantity * unit_price) AS amount
+FROM invoice_items GROUP BY category ORDER BY amount DESC"""),
+    ("Subquery: patients with dues over 5000", """SELECT patient_name, SUM(balance) AS due FROM view_invoice_summary
+WHERE status <> 'Paid' GROUP BY patient_name HAVING SUM(balance) > 5000 ORDER BY due DESC"""),
     ("Join: today's clinic", """SELECT a.appointment_time, p.full_name AS patient, d.full_name AS doctor, a.status
 FROM appointments a
 JOIN patients p ON p.patient_id = a.patient_id
@@ -651,4 +666,234 @@ def database():
     return render_template(
         "admin/database.html", tables=tables, selected=selected, browse=browse, sql=sql, result=result,
         examples=EXAMPLE_QUERIES, objects=objects, total_rows=sum(t["rows"] for t in tables),
+    )
+
+
+# ---------------------------------------------------------------- wards and beds
+WARD_TYPES = ["General", "Semi-Private", "Private", "ICU", "Maternity", "Pediatric", "Emergency"]
+
+
+@admin_bp.route("/wards", methods=["GET", "POST"])
+@role_required("admin")
+def wards():
+    if request.method == "POST":
+        f = request.form
+        beds = max(1, min(request.form.get("beds", type=int) or 1, 60))
+        prefix = (f.get("prefix") or f["name"][:2]).strip().upper()[:4]
+        conn = get_db()
+        cur = conn.cursor()
+        try:
+            cur.execute(
+                """INSERT INTO wards (name, ward_type, department_id, floor, daily_rate) VALUES (%s, %s, %s, %s, %s)
+                   RETURNING ward_id""",
+                (f["name"].strip(), f["ward_type"], f.get("department_id") or None, f.get("floor") or 0, f["daily_rate"]),
+            )
+            ward_id = cur.fetchone()[0]
+            cur.execute(
+                """INSERT INTO beds (ward_id, bed_number) SELECT %s, %s || '-' || lpad(n::text, 2, '0') FROM generate_series(1, %s) n""",
+                (ward_id, prefix, beds),
+            )
+            conn.commit()
+            flash(f"Ward created with {beds} beds.", "success")
+        except DatabaseError as e:
+            conn.rollback()
+            msg = error_message(e)
+            flash("A ward with that name already exists." if "unique" in msg.lower() else msg, "danger")
+        finally:
+            cur.close()
+        return redirect(url_for("admin.wards"))
+
+    rows = query_all("SELECT * FROM view_bed_occupancy ORDER BY ward_id")
+    beds = query_all(
+        """SELECT b.*, ci.patient_name FROM beds b LEFT JOIN view_current_inpatients ci ON ci.bed_id = b.bed_id
+           ORDER BY b.ward_id, b.bed_number"""
+    )
+    by_ward = {}
+    for b in beds:
+        by_ward.setdefault(b["ward_id"], []).append(b)
+    los = query_all(
+        """SELECT w.ward_type, ROUND(AVG(fn_stay_days(a.admitted_at, a.discharged_at)), 1) AS avg_days, COUNT(*) AS stays
+           FROM admissions a JOIN beds b ON b.bed_id = a.bed_id JOIN wards w ON w.ward_id = b.ward_id
+           WHERE a.status = 'Discharged' GROUP BY w.ward_type ORDER BY avg_days DESC"""
+    )
+    return render_template("admin/wards.html", wards=rows, by_ward=by_ward, ward_types=WARD_TYPES, los=los,
+                           departments=query_all("SELECT * FROM departments ORDER BY name"))
+
+
+@admin_bp.route("/wards/<int:ward_id>/edit", methods=["POST"])
+@role_required("admin")
+def edit_ward(ward_id):
+    add = request.form.get("add_beds", type=int) or 0
+    conn = get_db()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE wards SET daily_rate = %s, floor = %s WHERE ward_id = %s",
+                    (request.form["daily_rate"], request.form.get("floor") or 0, ward_id))
+        if add > 0:
+            cur.execute(
+                """INSERT INTO beds (ward_id, bed_number)
+                   SELECT %s, split_part(MIN(bed_number), '-', 1) || '-' || lpad((COUNT(*) + n)::text, 2, '0')
+                   FROM beds, generate_series(1, %s) n WHERE ward_id = %s GROUP BY n""",
+                (ward_id, min(add, 30), ward_id),
+            )
+        conn.commit()
+        flash("Ward updated.", "success")
+    except DatabaseError as e:
+        conn.rollback()
+        flash(error_message(e), "danger")
+    finally:
+        cur.close()
+    return redirect(url_for("admin.wards"))
+
+
+@admin_bp.route("/beds/<int:bed_id>/maintenance", methods=["POST"])
+@role_required("admin")
+def toggle_bed(bed_id):
+    row = execute(
+        """UPDATE beds SET status = CASE status WHEN 'Available' THEN 'Maintenance' ELSE 'Available' END
+           WHERE bed_id = %s AND status <> 'Occupied' RETURNING bed_number, status""",
+        (bed_id,),
+    )
+    if row:
+        flash(f"Bed {row['bed_number']} is now {row['status'].lower()}.", "info")
+    else:
+        flash("An occupied bed cannot be taken out of service.", "danger")
+    return redirect(url_for("admin.wards"))
+
+
+# ---------------------------------------------------------------- nursing and support staff
+STAFF_ROLES = ["Nurse", "Head Nurse", "Ward Attendant", "Technician", "Housekeeping", "Security"]
+SHIFTS = ["Morning", "Evening", "Night"]
+
+
+@admin_bp.route("/staff", methods=["GET", "POST"])
+@role_required("admin")
+def staff():
+    if request.method == "POST":
+        f = request.form
+        execute(
+            """INSERT INTO staff (full_name, staff_role, department_id, ward_id, shift, phone)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (f["full_name"].strip(), f["staff_role"], f.get("department_id") or None, f.get("ward_id") or None, f["shift"], f.get("phone", "")),
+        )
+        flash("Staff member added to the roster.", "success")
+        return redirect(url_for("admin.staff"))
+    rows = query_all(
+        """SELECT s.*, w.name AS ward, dep.name AS department FROM staff s LEFT JOIN wards w ON w.ward_id = s.ward_id
+           LEFT JOIN departments dep ON dep.department_id = s.department_id ORDER BY s.is_active DESC, s.full_name"""
+    )
+    roster = query_all(
+        """SELECT w.name AS ward, COUNT(*) FILTER (WHERE s.shift = 'Morning') AS morning,
+                  COUNT(*) FILTER (WHERE s.shift = 'Evening') AS evening, COUNT(*) FILTER (WHERE s.shift = 'Night') AS night
+           FROM wards w LEFT JOIN staff s ON s.ward_id = w.ward_id AND s.is_active GROUP BY w.ward_id, w.name ORDER BY w.ward_id"""
+    )
+    return render_template("admin/staff.html", staff=rows, roster=roster, roles=STAFF_ROLES, shifts=SHIFTS,
+                           wards=query_all("SELECT ward_id, name FROM wards ORDER BY name"),
+                           departments=query_all("SELECT * FROM departments ORDER BY name"))
+
+
+@admin_bp.route("/staff/<int:staff_id>/edit", methods=["POST"])
+@role_required("admin")
+def edit_staff(staff_id):
+    f = request.form
+    execute("UPDATE staff SET ward_id = %s, shift = %s, staff_role = %s WHERE staff_id = %s",
+            (f.get("ward_id") or None, f["shift"], f["staff_role"], staff_id))
+    flash("Duty assignment updated.", "success")
+    return redirect(url_for("admin.staff"))
+
+
+@admin_bp.route("/staff/<int:staff_id>/toggle", methods=["POST"])
+@role_required("admin")
+def toggle_staff(staff_id):
+    execute("UPDATE staff SET is_active = NOT is_active WHERE staff_id = %s", (staff_id,))
+    flash("Staff status updated.", "info")
+    return redirect(url_for("admin.staff"))
+
+
+# ---------------------------------------------------------------- pharmacy and front-desk accounts
+ACCOUNT_ROLES = {
+    "pharmacist": ("pharmacists", "pharmacist_id", "license_no"),
+    "receptionist": ("receptionists", "receptionist_id", "desk"),
+}
+
+
+@admin_bp.route("/accounts", methods=["GET", "POST"])
+@role_required("admin")
+def accounts():
+    if request.method == "POST":
+        role = request.form["role"]
+        if role not in ACCOUNT_ROLES:
+            abort(400)
+        table, _, extra = ACCOUNT_ROLES[role]
+        user_id = _create_staff_account(request.form["username"].strip(), request.form["email"].strip(), request.form["password"], role)
+        if user_id is None:
+            flash("That username or email is already registered, or the password is under 6 characters.", "danger")
+        else:
+            execute(
+                f"INSERT INTO {table} (user_id, full_name, phone, {extra}) VALUES (%s, %s, %s, %s)",
+                (user_id, request.form["full_name"].strip(), request.form.get("phone", ""), request.form.get("extra", "").strip() or None),
+            )
+            flash(f"{role.title()} account created.", "success")
+        return redirect(url_for("admin.accounts"))
+
+    pharmacists = query_all(
+        """SELECT ph.*, u.username, u.email, u.is_active, u.user_id,
+                  (SELECT COUNT(*) FROM prescription_items pi WHERE pi.dispensed_by = ph.pharmacist_id) AS work,
+                  (SELECT MAX(dispensed_at) FROM prescription_items pi WHERE pi.dispensed_by = ph.pharmacist_id) AS last_at
+           FROM pharmacists ph JOIN users u ON u.user_id = ph.user_id ORDER BY ph.full_name"""
+    )
+    receptionists = query_all(
+        """SELECT r.*, u.username, u.email, u.is_active, u.user_id,
+                  (SELECT COUNT(*) FROM payments pm WHERE pm.received_by = r.receptionist_id) AS work,
+                  (SELECT COALESCE(SUM(amount), 0) FROM payments pm WHERE pm.received_by = r.receptionist_id) AS collected,
+                  (SELECT MAX(paid_at) FROM payments pm WHERE pm.received_by = r.receptionist_id) AS last_at
+           FROM receptionists r JOIN users u ON u.user_id = r.user_id ORDER BY r.full_name"""
+    )
+    return render_template("admin/accounts.html", pharmacists=pharmacists, receptionists=receptionists)
+
+
+@admin_bp.route("/accounts/<int:user_id>/toggle", methods=["POST"])
+@role_required("admin")
+def toggle_account(user_id):
+    execute("UPDATE users SET is_active = NOT is_active WHERE user_id = %s AND role IN ('pharmacist', 'receptionist')", (user_id,))
+    flash("Account status updated.", "info")
+    return redirect(url_for("admin.accounts"))
+
+
+# ---------------------------------------------------------------- finance
+@admin_bp.route("/finance")
+@role_required("admin")
+def finance():
+    hstats = query_one("SELECT * FROM view_hospital_stats")
+    monthly = query_all(
+        """SELECT to_char(date_trunc('month', created_at), 'Mon YY') AS month,
+                  SUM(quantity * unit_price) FILTER (WHERE category = 'Consultation') AS consultation,
+                  SUM(quantity * unit_price) FILTER (WHERE category = 'Lab') AS lab,
+                  SUM(quantity * unit_price) FILTER (WHERE category = 'Pharmacy') AS pharmacy,
+                  SUM(quantity * unit_price) FILTER (WHERE category = 'Room') AS room,
+                  SUM(quantity * unit_price) FILTER (WHERE category IN ('Procedure', 'Other')) AS procedure
+           FROM invoice_items GROUP BY date_trunc('month', created_at) ORDER BY date_trunc('month', created_at)"""
+    )
+    by_cat = query_all("SELECT category, SUM(quantity * unit_price) AS amount FROM invoice_items GROUP BY category ORDER BY amount DESC")
+    methods = query_all("SELECT method, SUM(amount) AS amount, COUNT(*) AS n FROM payments GROUP BY method ORDER BY amount DESC")
+    ageing = query_all(
+        """SELECT bucket, COUNT(*) AS bills, SUM(balance) AS amount FROM (
+               SELECT balance, CURRENT_DATE - created_at::date AS d,
+                      CASE WHEN CURRENT_DATE - created_at::date <= 7 THEN '0-7 days' WHEN CURRENT_DATE - created_at::date <= 30 THEN '8-30 days'
+                           WHEN CURRENT_DATE - created_at::date <= 90 THEN '31-90 days' ELSE 'Over 90 days' END AS bucket
+               FROM view_invoice_summary WHERE status <> 'Paid') x
+           GROUP BY bucket ORDER BY MIN(d)"""
+    )
+    top_due = query_all("SELECT * FROM view_invoice_summary WHERE status <> 'Paid' ORDER BY balance DESC LIMIT 10")
+    dept_rev = query_all(
+        """SELECT dep.name AS department, SUM(ii.unit_price) AS amount FROM invoice_items ii
+           JOIN appointments a ON a.appointment_id = substring(ii.description from 'appointment #([0-9]+)')::int
+           JOIN doctors d ON d.doctor_id = a.doctor_id JOIN departments dep ON dep.department_id = d.department_id
+           WHERE ii.category = 'Consultation' GROUP BY dep.name ORDER BY amount DESC"""
+    )
+    return render_template(
+        "admin/finance.html", hstats=hstats, top_due=top_due, by_cat_rows=by_cat, ageing_rows=ageing,
+        monthly=series(monthly, "month", "consultation", "lab", "pharmacy", "room", "procedure"),
+        by_cat=series(by_cat, "category", "amount"), methods=series(methods, "method", "amount"),
+        dept_rev=series(dept_rev, "department", "amount"),
     )

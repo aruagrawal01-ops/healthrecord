@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty %}
+{% block title %}Billing{% endblock %}
+{% block crumb %}Accounts{% endblock %}
+{% block page_title %}Billing{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-8">
+        <div class="card-x h-100"><div class="card-body">
+            <form method="GET" class="filter-bar">
+                <div><label class="form-label">Show</label><select class="form-select" name="status">
+                    {% for v, l in [('open', 'Not settled'), ('Unpaid', 'Unpaid'), ('Partially Paid', 'Partially paid'), ('Paid', 'Paid'), ('all', 'All bills')] %}<option value="{{ v }}" {{ 'selected' if status == v }}>{{ l }}</option>{% endfor %}</select></div>
+                <div class="flex-grow-1"><label class="form-label">Patient or bill number</label><div class="input-icon"><i class="bi bi-search"></i><input class="form-control" name="q" value="{{ q }}"></div></div>
+                <button class="btn btn-primary">Filter</button>
+            </form>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card-x h-100"><div class="card-body">
+            <div class="small text-muted fw-semibold">Outstanding across {{ totals.open_bills }} bills</div>
+            <div class="fs-4 fw-bold money mb-2">{{ totals.outstanding|inr }}</div>
+            <form method="POST" action="{{ url_for('reception.new_invoice') }}" class="d-flex gap-2">
+                <select class="form-select form-select-sm" name="patient_id" required><option value="">Bill a patient...</option>{% for p in patients %}<option value="{{ p.patient_id }}">{{ p.full_name }}</option>{% endfor %}</select>
+                <button class="btn btn-soft btn-sm text-nowrap">Open bill</button>
+            </form>
+        </div></div>
+    </div>
+</div>
+<div class="card-x">
+    <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-receipt-cutoff"></i></span>{{ rows|length }} bill{{ '' if rows|length == 1 else 's' }}</h2></div>
+    <div class="table-wrap" style="max-height:680px">
+        <table class="table-x">
+            <thead><tr><th data-sort="num">Bill</th><th data-sort>Date</th><th data-sort>Patient</th><th>Type</th><th data-sort="num">Total</th><th data-sort="num">Paid</th><th data-sort="num">Balance</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td>#{{ r.invoice_id }}</td>
+                    <td data-value="{{ r.created_at }}" class="text-nowrap small">{{ r.created_at.strftime('%d %b %Y') }}</td>
+                    <td class="cell-main">{{ r.patient_name }}</td>
+                    <td><span class="badge-soft {{ 'st-admitted' if r.kind == 'IPD' else 'st-info' }}">{{ r.kind }}</span></td>
+                    <td data-value="{{ r.total }}" class="money">{{ r.total|inr }}</td>
+                    <td data-value="{{ r.paid }}" class="money">{{ r.paid|inr }}</td>
+                    <td data-value="{{ r.balance }}" class="money fw-bold">{{ r.balance|inr }}</td>
+                    <td>{{ status(r.status) }}</td>
+                    <td class="text-end"><a class="btn btn-soft btn-sm" href="{{ url_for('reception.invoice', invoice_id=r.invoice_id) }}">Open</a></td>
+                </tr>
+                {% else %}<tr data-empty><td colspan="9">{{ empty('receipt', 'No bills match.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

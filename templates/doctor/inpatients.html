@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, avatar %}
+{% block title %}In-patients{% endblock %}
+{% block page_title %}My In-patients{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4 stagger">
+    {% for a in mine %}
+    <div class="col-md-6 col-xl-4">
+        <div class="card-x lift h-100">
+            <div class="card-body">
+                <div class="d-flex align-items-center gap-3 mb-3">
+                    {{ avatar(a.patient_name) }}
+                    <div class="min-w-0 flex-grow-1"><a class="cell-main text-body" href="{{ url_for('doctor.patient_detail', patient_id=a.patient_id) }}">{{ a.patient_name }}</a><div class="cell-sub">{{ a.age }} yrs, {{ a.gender }}</div></div>
+                    <span class="badge-soft st-admitted">Day {{ a.days_in + 1 }}</span>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-7"><div class="vital"><div class="k">Ward</div><div class="v fs-6 text-truncate">{{ a.ward }}</div></div></div>
+                    <div class="col-5"><div class="vital"><div class="k">Bed</div><div class="v fs-6">{{ a.bed_number }}</div></div></div>
+                </div>
+                <div class="small text-muted mb-3">{{ a.reason }} &middot; since {{ a.admitted_at.strftime('%d %b, %H:%M') }}</div>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-ghost btn-sm flex-grow-1" href="{{ url_for('doctor.add_record', patient_id=a.patient_id) }}"><i class="bi bi-journal-plus"></i> Note</a>
+                    <button class="btn btn-soft btn-sm flex-grow-1" data-bs-toggle="modal" data-bs-target="#dis{{ a.admission_id }}">Discharge</button>
+                </div>
+            </div>
+        </div>
+        <div class="modal fade" id="dis{{ a.admission_id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content border-0" method="POST" action="{{ url_for('doctor.discharge', admission_id=a.admission_id) }}" style="border-radius:20px">
+                    <div class="modal-header border-0"><h5 class="modal-title fw-bold">Discharge {{ a.patient_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                    <div class="modal-body"><label class="form-label">Discharge summary</label><textarea class="form-control" name="summary" rows="5" required></textarea>
+                        <div class="small text-muted mt-2"><span class="mono">sp_discharge_patient</span> bills the room days, closes the stay and frees the bed.</div></div>
+                    <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Discharge</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="col-12"><div class="card-x">{{ empty('hospital', 'No patients are admitted under you right now. Use "Admit" on a patient page.') }}</div></div>
+    {% endfor %}
+</div>
+<div class="card-x">
+    <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-door-open"></i></span>Recently discharged</h2></div>
+    <div class="table-wrap">
+        <table class="table-x">
+            <thead><tr><th>Patient</th><th>Ward</th><th>Stay</th><th>Discharged</th><th>Summary</th></tr></thead>
+            <tbody>
+                {% for a in discharged %}
+                <tr><td class="cell-main">{{ a.patient_name }}</td><td class="small">{{ a.ward }} / {{ a.bed_number }}</td><td>{{ a.days }} day{{ '' if a.days == 1 else 's' }}</td>
+                    <td class="small text-nowrap">{{ a.discharged_at.strftime('%d %b %Y') }}</td><td class="small">{{ a.discharge_summary }}</td></tr>
+                {% else %}<tr data-empty><td colspan="5">{{ empty('door-open', 'No discharges yet.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

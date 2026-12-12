@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, avatar %}
+{% block title %}Admissions{% endblock %}
+{% block crumb %}In-patients{% endblock %}
+{% block page_title %}Admissions{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-xl-4">
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-hospital"></i></span>Admit a patient</h2></div>
+            <div class="card-body">
+                <form method="POST">
+                    <div class="mb-3"><label class="form-label" for="patient_id">Patient</label>
+                        <select class="form-select" id="patient_id" name="patient_id" required><option value="">Choose a patient</option>
+                            {% for p in candidates %}<option value="{{ p.patient_id }}" {{ 'selected' if preselect == p.patient_id }}>{{ p.full_name }}{% if p.phone %} &middot; {{ p.phone }}{% endif %}</option>{% endfor %}</select>
+                        <div class="small text-muted mt-1">Patients already in a bed are not listed.</div></div>
+                    <div class="mb-3"><label class="form-label" for="doctor_id">Admitting doctor</label>
+                        <select class="form-select" id="doctor_id" name="doctor_id" required><option value="">Choose a doctor</option>
+                            {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.full_name }} &middot; {{ d.department or d.specialization }}</option>{% endfor %}</select></div>
+                    <div class="mb-3"><label class="form-label" for="ward_id">Ward</label>
+                        <select class="form-select" id="ward_id" name="ward_id" required><option value="">Choose a ward</option>
+                            {% for w in wards %}<option value="{{ w.ward_id }}" {{ 'disabled' if w.available == 0 }}>{{ w.ward }} ({{ w.available }} free, {{ w.daily_rate|inr }}/day)</option>{% endfor %}</select>
+                        <div class="small text-muted mt-1"><span class="mono">sp_admit_patient</span> picks the first free bed and locks it, so two desks never get the same bed.</div></div>
+                    <div class="mb-3"><label class="form-label" for="reason">Reason for admission</label><input class="form-control" id="reason" name="reason" required placeholder="e.g. Dengue fever with low platelets"></div>
+                    <button class="btn btn-primary w-100"><i class="bi bi-box-arrow-in-right me-1"></i> Admit</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-8">
+        <div class="card-x mb-4">
+            <div class="card-head flex-wrap"><h2><span class="icon-chip"><i class="bi bi-people"></i></span>In the hospital now <span class="badge-soft st-admitted ms-1">{{ current|length }}</span></h2>
+                <div class="input-icon" style="min-width:220px"><i class="bi bi-search"></i><input class="form-control form-control-sm" data-table-filter="#curTable" placeholder="Search"></div></div>
+            <div class="table-wrap" style="max-height:520px">
+                <table class="table-x" id="curTable">
+                    <thead><tr><th data-sort>Patient</th><th data-sort>Ward / bed</th><th>Doctor</th><th data-sort="num">Day</th><th>Reason</th><th></th></tr></thead>
+                    <tbody>
+                        {% for a in current %}
+                        <tr>
+                            <td><div class="d-flex align-items-center gap-2">{{ avatar(a.patient_name, 'sm') }}<div><div class="cell-main">{{ a.patient_name }}</div><div class="cell-sub">{{ a.age }} yrs, {{ a.gender }}</div></div></div></td>
+                            <td>{{ a.ward }}<div class="cell-sub">Bed {{ a.bed_number }}</div></td>
+                            <td class="small">{{ a.doctor_name }}</td>
+                            <td data-value="{{ a.days_in }}">{{ a.days_in + 1 }}</td>
+                            <td class="small">{{ a.reason }}</td>
+                            <td class="text-end"><a class="btn btn-soft btn-sm" href="{{ url_for('reception.admission_detail', admission_id=a.admission_id) }}">Open</a></td>
+                        </tr>
+                        {% else %}<tr data-empty><td colspan="6">{{ empty('hospital', 'No one is admitted.') }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-door-open"></i></span>Recently discharged</h2></div>
+            <div class="table-wrap" style="max-height:380px">
+                <table class="table-x">
+                    <thead><tr><th>Patient</th><th>Ward</th><th>Admitted</th><th>Discharged</th><th></th></tr></thead>
+                    <tbody>
+                        {% for a in recent %}
+                        <tr>
+                            <td class="cell-main">{{ a.patient_name }}</td>
+                            <td class="small">{{ a.ward }} / {{ a.bed_number }}</td>
+                            <td class="small text-nowrap">{{ a.admitted_at.strftime('%d %b %Y') }}</td>
+                            <td class="small text-nowrap">{{ a.discharged_at.strftime('%d %b %Y %H:%M') }}</td>
+                            <td class="text-end"><a class="btn btn-ghost btn-sm" href="{{ url_for('reception.admission_detail', admission_id=a.admission_id) }}">View</a></td>
+                        </tr>
+                        {% else %}<tr data-empty><td colspan="5">{{ empty('door-open', 'No discharges yet.') }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

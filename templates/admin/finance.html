@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "macros.html" import stat, status, empty %}
+{% block title %}Finance{% endblock %}
+{% block crumb %}Hospital{% endblock %}
+{% block page_title %}Finance{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4 stagger">
+    <div class="col-6 col-xl-3">{{ stat('cash-stack', 'g1', (hstats.collected_today / 1000)|round(1), 'Collected today', 'k') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('calendar-month', 'g3', (hstats.collected_month / 1000)|round(1), 'Collected this month', 'k') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('receipt', 'g2', (hstats.outstanding / 1000)|round(1), 'Outstanding', 'k') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('hospital', 'g4', hstats.inpatients, 'In-patients (bills open)') }}</div>
+</div>
+<div class="d-flex justify-content-end gap-2 mb-3">
+    <a href="{{ url_for('admin.export', name='invoices') }}" class="btn btn-soft btn-sm"><i class="bi bi-download"></i> Bills CSV</a>
+    <a href="{{ url_for('admin.export', name='admissions') }}" class="btn btn-soft btn-sm"><i class="bi bi-download"></i> Admissions CSV</a>
+    <a href="{{ url_for('admin.export', name='medicines') }}" class="btn btn-soft btn-sm"><i class="bi bi-download"></i> Medicines CSV</a>
+</div>
+<div class="row g-4 mb-4">
+    <div class="col-lg-8"><div class="card-x h-100"><div class="card-head"><h2><span class="icon-chip"><i class="bi bi-bar-chart-steps"></i></span>Billed per month, by category</h2></div>
+        <div class="card-body"><div style="height:300px"><canvas id="monthChart"></canvas></div></div></div></div>
+    <div class="col-lg-4"><div class="card-x h-100"><div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-pie-chart"></i></span>Revenue mix</h2></div>
+        <div class="card-body"><div style="height:300px"><canvas id="catChart"></canvas></div></div></div></div>
+</div>
+<div class="row g-4 mb-4">
+    <div class="col-lg-4"><div class="card-x h-100"><div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-wallet2"></i></span>How patients pay</h2></div>
+        <div class="card-body"><div style="height:240px"><canvas id="payChart"></canvas></div></div></div></div>
+    <div class="col-lg-4"><div class="card-x h-100"><div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-hourglass"></i></span>Dues by age</h2></div>
+        <div class="card-body">
+            {% for a in ageing_rows %}<div class="d-flex justify-content-between {{ 'mb-2' if not loop.last }}"><span class="fw-semibold">{{ a.bucket }}</span><span class="money">{{ a.amount|inr }} <span class="text-muted small">({{ a.bills }})</span></span></div>
+            {% else %}{{ empty('check2-all', 'Nothing outstanding.') }}{% endfor %}
+        </div></div></div>
+    <div class="col-lg-4"><div class="card-x h-100"><div class="card-head"><h2><span class="icon-chip sky"><i class="bi bi-building"></i></span>Consultation income by department</h2></div>
+        <div class="card-body"><div style="height:240px"><canvas id="deptChart"></canvas></div></div></div></div>
+</div>
+<div class="card-x">
+    <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-exclamation-circle"></i></span>Largest unpaid balances</h2></div>
+    <div class="table-wrap">
+        <table class="table-x">
+            <thead><tr><th>Bill</th><th>Patient</th><th>Opened</th><th>Type</th><th class="text-end">Total</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th></tr></thead>
+            <tbody>
+                {% for r in top_due %}
+                <tr><td>#{{ r.invoice_id }}</td><td class="cell-main">{{ r.patient_name }}</td><td class="small">{{ r.created_at.strftime('%d %b %Y') }}</td><td>{{ 'IPD' if r.admission_id else 'OPD' }}</td>
+                    <td class="text-end money">{{ r.total|inr }}</td><td class="text-end money">{{ r.paid|inr }}</td><td class="text-end money fw-bold">{{ r.balance|inr }}</td><td>{{ status(r.status) }}</td></tr>
+                {% else %}<tr data-empty><td colspan="8">{{ empty('check2-all', 'Every bill is settled.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const m = {{ monthly|tojson }}, cat = {{ by_cat|tojson }}, pay = {{ methods|tojson }}, dept = {{ dept_rev|tojson }};
+const keys = [["consultation", "Consultation"], ["lab", "Lab"], ["pharmacy", "Pharmacy"], ["room", "Room"], ["procedure", "Procedures"]];
+mrChart("monthChart", { type: "bar", data: { labels: m.labels, datasets: keys.map(([k, l], i) => ({ label: l, data: m[k], backgroundColor: MR_COLORS[i], borderRadius: 4 })) },
+    options: { plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } } } });
+mrChart("catChart", { type: "doughnut", data: { labels: cat.labels, datasets: [{ data: cat.amount, backgroundColor: MR_COLORS, borderWidth: 0 }] }, options: { cutout: "60%", plugins: { legend: { position: "bottom" } } } });
+mrChart("payChart", { type: "pie", data: { labels: pay.labels, datasets: [{ data: pay.amount, backgroundColor: MR_COLORS.slice(2), borderWidth: 0 }] }, options: { plugins: { legend: { position: "bottom" } } } });
+mrChart("deptChart", { type: "bar", data: { labels: dept.labels, datasets: [{ data: dept.amount, backgroundColor: "#6366f1", borderRadius: 6 }] },
+    options: { indexAxis: "y", plugins: { legend: { display: false } }, scales: { y: { grid: { display: false } } } } });
+</script>
+{% endblock %}

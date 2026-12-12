@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty %}
+{% block title %}Bill #{{ inv.invoice_id }}{% endblock %}
+{% block crumb %}Billing{% endblock %}
+{% block page_title %}Bill #{{ inv.invoice_id }}{% endblock %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-xl-8">
+        <div class="card-x mb-4">
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-3 align-items-start inv-head">
+                    <div class="flex-grow-1">
+                        <div class="fs-5 fw-bold">{{ patient.full_name }}</div>
+                        <div class="small text-muted">Patient #{{ patient.patient_id }} &middot; {{ patient.age }} yrs &middot; {{ patient.phone or 'no phone' }}</div>
+                        {% if adm %}<div class="small mt-1"><span class="badge-soft st-admitted">IPD</span> {{ adm.ward }}, bed {{ adm.bed_number }} &middot; admitted {{ adm.admitted_at.strftime('%d %b %Y') }}{% if adm.discharged_at %}, discharged {{ adm.discharged_at.strftime('%d %b %Y') }}{% endif %}
+                            &middot; <a href="{{ url_for('reception.admission_detail', admission_id=adm.admission_id) }}">open admission</a></div>
+                        {% else %}<div class="small mt-1"><span class="badge-soft st-info">OPD</span> opened {{ inv.created_at.strftime('%d %b %Y %H:%M') }}</div>{% endif %}
+                    </div>
+                    <div class="text-end">{{ status(inv.status) }}<div class="mt-2"><a class="btn btn-ghost btn-sm" target="_blank" href="{{ url_for('reception.invoice_print', invoice_id=inv.invoice_id) }}"><i class="bi bi-printer"></i> Print</a></div></div>
+                </div>
+                <div class="table-wrap">
+                    <table class="table-x">
+                        <thead><tr><th>Date</th><th>Item</th><th>Category</th><th class="text-end">Qty</th><th class="text-end">Rate</th><th class="text-end">Amount</th></tr></thead>
+                        <tbody>
+                            {% for it in items %}
+                            <tr><td class="small text-nowrap">{{ it.created_at.strftime('%d %b %Y') }}</td><td>{{ it.description }}</td><td><span class="badge-soft st-info">{{ it.category }}</span></td>
+                                <td class="text-end">{{ it.quantity }}</td><td class="text-end money">{{ it.unit_price|inr }}</td><td class="text-end money fw-semibold">{{ it.amount|inr }}</td></tr>
+                            {% else %}<tr data-empty><td colspan="6">{{ empty('receipt', 'No charges on this bill yet.') }}</td></tr>{% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr><td colspan="5" class="text-end">Gross</td><td class="text-end money">{{ inv.gross|inr }}</td></tr>
+                            {% if inv.discount > 0 %}<tr><td colspan="5" class="text-end">Discount</td><td class="text-end money">- {{ inv.discount|inr }}</td></tr>{% endif %}
+                            <tr><td colspan="5" class="text-end fw-bold">Total</td><td class="text-end money fw-bold">{{ inv.total|inr }}</td></tr>
+                            <tr><td colspan="5" class="text-end">Paid</td><td class="text-end money">{{ inv.paid|inr }}</td></tr>
+                            <tr><td colspan="5" class="text-end fw-bold">Balance due</td><td class="text-end money fw-bold {{ 'text-danger' if inv.balance > 0 }}">{{ inv.balance|inr }}</td></tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-cash-coin"></i></span>Payments</h2></div>
+            <div class="table-wrap">
+                <table class="table-x">
+                    <thead><tr><th>When</th><th>Method</th><th>Reference</th><th>Received by</th><th class="text-end">Amount</th></tr></thead>
+                    <tbody>
+                        {% for p in payments %}<tr><td class="small">{{ p.paid_at.strftime('%d %b %Y %H:%M') }}</td><td>{{ p.method }}</td><td class="small mono">{{ p.reference or '-' }}</td><td class="small">{{ p.received_by_name or '-' }}</td><td class="text-end money fw-semibold">{{ p.amount|inr }}</td></tr>
+                        {% else %}<tr data-empty><td colspan="5">{{ empty('cash', 'No payments yet.') }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-4">
+        {% if inv.balance > 0 %}
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-wallet2"></i></span>Take payment</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('reception.pay', invoice_id=inv.invoice_id) }}">
+                    <label class="form-label">Amount</label><input type="number" step="0.01" min="0.01" max="{{ inv.balance }}" class="form-control mb-2" name="amount" value="{{ inv.balance }}" required>
+                    <label class="form-label">Method</label><select class="form-select mb-2" name="method">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select>
+                    <label class="form-label">Reference (UPI / card / policy no.)</label><input class="form-control mb-3" name="reference">
+                    <button class="btn btn-primary w-100">Record payment</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-plus-square"></i></span>Add a charge</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('reception.add_charge', invoice_id=inv.invoice_id) }}">
+                    <label class="form-label">Category</label><select class="form-select mb-2" name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select>
+                    <label class="form-label">Description</label><input class="form-control mb-2" name="description" required placeholder="e.g. Dressing, ambulance, file charge">
+                    <div class="row g-2 mb-3"><div class="col-4"><label class="form-label">Qty</label><input type="number" min="1" class="form-control" name="quantity" value="1"></div>
+                        <div class="col-8"><label class="form-label">Rate</label><input type="number" step="0.01" min="0" class="form-control" name="unit_price" required></div></div>
+                    <button class="btn btn-soft w-100">Add to bill</button>
+                </form>
+            </div>
+        </div>
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-percent"></i></span>Discount</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('reception.set_discount', invoice_id=inv.invoice_id) }}" class="d-flex gap-2">
+                    <input type="number" step="0.01" min="0" class="form-control" name="discount" value="{{ inv.discount }}"><button class="btn btn-soft">Apply</button>
+                </form>
+                {% if by_cat %}<hr><div class="small">{% for k, v in by_cat.items() %}<div class="d-flex justify-content-between"><span>{{ k }}</span><span class="money">{{ v|inr }}</span></div>{% endfor %}</div>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

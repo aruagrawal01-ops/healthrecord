@@ -12,6 +12,8 @@ ROLE_HOME = {
     "doctor": "doctor.dashboard",
     "lab_assistant": "lab.dashboard",
     "admin": "admin.dashboard",
+    "pharmacist": "pharmacy.dashboard",
+    "receptionist": "reception.dashboard",
 }
 
 PROFILE_TABLE = {
@@ -19,6 +21,8 @@ PROFILE_TABLE = {
     "doctor": ("doctors", "doctor_id"),
     "lab_assistant": ("lab_assistants", "lab_assistant_id"),
     "admin": ("admins", "admin_id"),
+    "pharmacist": ("pharmacists", "pharmacist_id"),
+    "receptionist": ("receptionists", "receptionist_id"),
 }
 
 
@@ -56,7 +60,7 @@ def index():
         return redirect(url_for(ROLE_HOME[session["role"]]))
     stats = query_one(
         """SELECT (SELECT COUNT(*) FROM patients) AS patients, (SELECT COUNT(*) FROM doctors) AS doctors,
-                  (SELECT COUNT(*) FROM departments) AS departments,
+                  (SELECT COUNT(*) FROM departments) AS departments, (SELECT COUNT(*) FROM beds) AS beds,
                   (SELECT COUNT(*) FROM appointments WHERE status = 'Completed') AS visits"""
     )
     return render_template("index.html", stats=stats)

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, avatar %}
+{% block title %}Dispensing Queue{% endblock %}
+{% block crumb %}Pharmacy{% endblock %}
+{% block page_title %}Dispensing Queue{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <span class="badge-soft st-pending">{{ total }} line{{ '' if total == 1 else 's' }} for {{ groups|length }} prescription{{ '' if groups|length == 1 else 's' }}</span>
+    <span class="small text-muted ms-auto">"Dispense all" runs every line in one transaction: if any line is short, nothing is handed out.</span>
+</div>
+{% for g in groups %}
+<div class="card-x mb-3">
+    <div class="card-head flex-wrap">
+        <h2 class="d-flex align-items-center gap-2">{{ avatar(g.patient_name, 'sm') }}<span>{{ g.patient_name }}<span class="d-block small text-muted fw-normal">{{ g.doctor_name }} &middot; prescribed {{ g.prescribed_at.strftime('%d %b %Y %H:%M') }} &middot; record #{{ g.record_id }}</span></span></h2>
+        <form method="POST" action="{{ url_for('pharmacy.dispense_record', record_id=g.record_id) }}">
+            <button class="btn btn-primary btn-sm"><i class="bi bi-bag-check"></i> Dispense all</button>
+        </form>
+    </div>
+    <div class="table-wrap">
+        <table class="table-x">
+            <thead><tr><th>Medicine</th><th>Dose</th><th>How often</th><th>Days</th><th>Qty</th><th>In stock</th><th></th></tr></thead>
+            <tbody>
+                {% for it in g["lines"] %}
+                <tr>
+                    <td><div class="cell-main">{{ it.medicine }}</div><div class="cell-sub">{{ it.form }} &middot; exp {{ it.expiry_date.strftime('%b %Y') }}</div></td>
+                    <td>{{ it.dosage }}</td>
+                    <td>{{ it.frequency }}</td>
+                    <td>{{ it.duration_days }}</td>
+                    <td class="fw-bold">{{ it.quantity }}</td>
+                    <td><span class="badge-soft {{ 'st-completed' if it.can_dispense else 'st-inactive' }}">{{ it.stock_qty }}</span></td>
+                    <td class="text-end text-nowrap">
+                        <form method="POST" action="{{ url_for('pharmacy.dispense', item_id=it.item_id) }}" class="d-inline"><button class="btn btn-soft btn-sm" {{ 'disabled' if not it.can_dispense }}>Dispense</button></form>
+                        <form method="POST" action="{{ url_for('pharmacy.cancel', item_id=it.item_id) }}" class="d-inline" data-confirm="Cancel {{ it.medicine }} for {{ g.patient_name }}?"><button class="btn btn-ghost btn-sm" aria-label="Cancel line"><i class="bi bi-x-lg"></i></button></form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="card-x">{{ empty('check2-all', 'The queue is empty.') }}</div>
+{% endfor %}
+{% endblock %}

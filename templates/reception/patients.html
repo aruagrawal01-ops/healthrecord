@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, avatar %}
+{% block title %}Patients{% endblock %}
+{% block crumb %}Front desk{% endblock %}
+{% block page_title %}Patient Register{% endblock %}
+{% block content %}
+<div class="card-x mb-4">
+    <div class="card-body">
+        <form method="GET" class="d-flex gap-2 flex-wrap">
+            <div class="input-icon flex-grow-1"><i class="bi bi-search"></i><input class="form-control" name="q" value="{{ q }}" placeholder="Name, phone or patient number"></div>
+            <button class="btn btn-soft">Search</button>
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#newPatient"><i class="bi bi-person-plus me-1"></i> Register walk-in</button>
+        </form>
+    </div>
+</div>
+<div class="card-x">
+    <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-people"></i></span>{{ patients|length }} patient{{ '' if patients|length == 1 else 's' }}</h2></div>
+    <div class="table-wrap">
+        <table class="table-x">
+            <thead><tr><th data-sort="num">#</th><th data-sort>Name</th><th data-sort="num">Age</th><th>Phone</th><th>Blood</th><th>Now</th><th data-sort="num">Dues</th><th data-sort>Last visit</th><th></th></tr></thead>
+            <tbody>
+                {% for p in patients %}
+                <tr>
+                    <td>{{ p.patient_id }}</td>
+                    <td><div class="d-flex align-items-center gap-2">{{ avatar(p.full_name, 'sm') }}<span class="cell-main">{{ p.full_name }}</span></div></td>
+                    <td>{{ p.age }}</td>
+                    <td class="small">{{ p.phone or '-' }}</td>
+                    <td><span class="badge-soft st-inactive">{{ p.blood_group or '-' }}</span></td>
+                    <td>{% if p.bed %}<span class="badge-soft st-admitted">{{ p.bed }}</span>{% else %}<span class="small text-muted">OPD</span>{% endif %}</td>
+                    <td data-value="{{ p.due }}" class="money {{ 'text-danger fw-bold' if p.due > 0 }}">{{ p.due|inr if p.due > 0 else '-' }}</td>
+                    <td data-value="{{ p.last_visit or '' }}" class="text-nowrap small">{{ p.last_visit.strftime('%d %b %Y') if p.last_visit else '-' }}</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-ghost btn-sm" href="{{ url_for('reception.appointments', patient_id=p.patient_id) }}" title="Book OPD"><i class="bi bi-calendar2-plus"></i></a>
+                        {% if not p.bed %}<a class="btn btn-ghost btn-sm" href="{{ url_for('reception.admissions', patient_id=p.patient_id) }}" title="Admit"><i class="bi bi-hospital"></i></a>{% endif %}
+                        <a class="btn btn-ghost btn-sm" href="{{ url_for('reception.billing', q=p.full_name, status='all') }}" title="Bills"><i class="bi bi-receipt"></i></a>
+                    </td>
+                </tr>
+                {% else %}<tr data-empty><td colspan="9">{{ empty('people', 'No patients match.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="newPatient" tabindex="-1" aria-labelledby="newPatientTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <form class="modal-content border-0" method="POST" style="border-radius:20px">
+            <div class="modal-header border-0"><h5 class="modal-title fw-bold" id="newPatientTitle">Register a walk-in patient</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body row g-3">
+                <div class="col-md-6"><label class="form-label">Full name</label><input class="form-control" name="full_name" required></div>
+                <div class="col-md-3"><label class="form-label">Date of birth</label><input type="date" class="form-control" name="dob" required></div>
+                <div class="col-md-3"><label class="form-label">Gender</label><select class="form-select" name="gender"><option>Female</option><option>Male</option><option>Other</option></select></div>
+                <div class="col-md-4"><label class="form-label">Phone</label><input type="tel" class="form-control" name="phone"></div>
+                <div class="col-md-4"><label class="form-label">Emergency contact</label><input type="tel" class="form-control" name="emergency_contact"></div>
+                <div class="col-md-4"><label class="form-label">Blood group</label><select class="form-select" name="blood_group"><option value="">Unknown</option>{% for b in ['A+','A-','B+','B-','AB+','AB-','O+','O-'] %}<option>{{ b }}</option>{% endfor %}</select></div>
+                <div class="col-12"><label class="form-label">Address</label><input class="form-control" name="address"></div>
+                <div class="col-md-4"><label class="form-label">Username</label><input class="form-control" name="username" required></div>
+                <div class="col-md-4"><label class="form-label">Email</label><input type="email" class="form-control" name="email" required></div>
+                <div class="col-md-4"><label class="form-label">Temporary password</label><input type="text" class="form-control" name="password" minlength="6" required></div>
+                <div class="col-12 small text-muted">The patient can log in with these details and change the password later.</div>
+            </div>
+            <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Register patient</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -288,7 +288,7 @@ a { text-decoration: none; }
 .auth-art > * { position: relative; }
 .auth-form { display: flex; align-items: center; justify-content: center; padding: 2rem; }
 .auth-form .inner { width: 100%; max-width: 440px; }
-.role-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; background: var(--surface-2); border: 1px solid var(--border); padding: .35rem; border-radius: 14px; }
+.role-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; background: var(--surface-2); border: 1px solid var(--border); padding: .35rem; border-radius: 14px; }
 .role-tabs input { display: none; }
 .role-tabs label { text-align: center; padding: .55rem .2rem; border-radius: 10px; cursor: pointer; font-weight: 700; font-size: .78rem; color: var(--muted); transition: all .15s; }
 .role-tabs label i { display: block; font-size: 1.15rem; margin-bottom: .1rem; }
@@ -326,3 +326,27 @@ a { text-decoration: none; }
 kbd { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); font-size: .72rem; }
 a.card-x.border-primary { border-color: var(--brand) !important; box-shadow: 0 0 0 3px rgba(20, 184, 166, .15); }
 .min-w-0 { min-width: 0; }
+
+/* ---------- Hospital modules ---------- */
+.st-admitted, .st-occupied { background: rgba(251, 113, 133, .14); color: #e11d48; }
+.st-discharged, .st-dispensed, .st-paid, .st-available { background: rgba(34, 197, 94, .12); color: #15803d; }
+.st-unpaid, .st-maintenance { background: rgba(239, 68, 68, .12); color: #dc2626; }
+.st-partially { background: rgba(245, 158, 11, .15); color: #b45309; }
+[data-bs-theme="dark"] .st-admitted, [data-bs-theme="dark"] .st-occupied { color: #fda4af; }
+[data-bs-theme="dark"] .st-discharged, [data-bs-theme="dark"] .st-dispensed, [data-bs-theme="dark"] .st-paid, [data-bs-theme="dark"] .st-available { color: #86efac; }
+[data-bs-theme="dark"] .st-unpaid, [data-bs-theme="dark"] .st-maintenance { color: #fca5a5; } [data-bs-theme="dark"] .st-partially { color: #fcd34d; }
+.bed-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .6rem; }
+.bed { border: 1px solid var(--border); border-radius: 12px; padding: .55rem .65rem; background: var(--surface); font-size: .78rem; min-height: 74px; position: relative; }
+.bed .no { font-weight: 800; font-size: .85rem; display: flex; align-items: center; gap: .35rem; }
+.bed .who { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bed.available { border-color: rgba(34, 197, 94, .45); background: rgba(34, 197, 94, .06); }
+.bed.occupied { border-color: rgba(251, 113, 133, .5); background: rgba(251, 113, 133, .08); }
+.bed.maintenance { border-style: dashed; opacity: .7; }
+a.bed:hover { box-shadow: var(--shadow); }
+.meter { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--grad); border-radius: 99px; }
+.meter.hot > span { background: var(--grad-warm); }
+.rx-row { display: grid; grid-template-columns: 2.2fr 1fr 1.2fr .7fr .7fr auto; gap: .4rem; align-items: center; }
+@media (max-width: 767.98px) { .rx-row { grid-template-columns: 1fr 1fr; } }
+.money { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inv-head { border-bottom: 2px solid var(--border); padding-bottom: 1rem; margin-bottom: 1rem; }

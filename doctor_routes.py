@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from flask import Blueprint, Response, abort, flash, redirect, render_template, request, session, url_for
 
 from auth import role_required
-from db import DatabaseError, error_message, execute, query_all, query_one, today
+from db import DatabaseError, error_message, execute, get_db, query_all, query_one, today
 from patient_routes import vitals_series
 
 doctor_bp = Blueprint("doctor", __name__, url_prefix="/doctor")
@@ -164,10 +164,39 @@ def patient_detail(patient_id):
            WHERE a.patient_id = %s ORDER BY a.appointment_date DESC, a.appointment_time DESC""",
         (patient_id,),
     )
+    rx = query_all(
+        """SELECT pi.record_id, m.name, pi.dosage, pi.frequency, pi.duration_days, pi.status FROM prescription_items pi
+           JOIN medicines m ON m.medicine_id = pi.medicine_id JOIN medical_records mr ON mr.record_id = pi.record_id
+           WHERE mr.patient_id = %s ORDER BY pi.item_id""",
+        (patient_id,),
+    )
+    rx_by_record = {}
+    for r in rx:
+        rx_by_record.setdefault(r["record_id"], []).append(r)
+    stays = query_all(
+        """SELECT a.*, w.name AS ward, b.bed_number, d.full_name AS doctor_name,
+                  fn_stay_days(a.admitted_at, COALESCE(a.discharged_at, LOCALTIMESTAMP)) AS days
+           FROM admissions a JOIN beds b ON b.bed_id = a.bed_id JOIN wards w ON w.ward_id = b.ward_id
+           JOIN doctors d ON d.doctor_id = a.doctor_id WHERE a.patient_id = %s ORDER BY a.admitted_at DESC""",
+        (patient_id,),
+    )
     return render_template(
         "doctor/patient_detail.html", person=person, records=records, lab_tests=lab_tests,
-        appointments=appts, vitals=vitals_series(patient_id, 15),
+        appointments=appts, vitals=vitals_series(patient_id, 15), rx_by_record=rx_by_record, stays=stays,
+        active_stay=next((st for st in stays if st["status"] == "Admitted"), None),
+        wards=query_all("SELECT * FROM view_bed_occupancy WHERE available > 0 ORDER BY ward_id"),
     )
+
+
+def _rx_lines(form):
+    """Medicine rows from the add-record form; blank rows are skipped."""
+    lines = []
+    for med, dose, freq, days, qty in zip(form.getlist("rx_medicine"), form.getlist("rx_dosage"), form.getlist("rx_frequency"),
+                                          form.getlist("rx_days"), form.getlist("rx_qty")):
+        if med:
+            lines.append({"medicine_id": int(med), "dosage": dose.strip() or "As directed", "frequency": freq.strip() or "As directed",
+                          "days": int(days or 1), "qty": int(qty or 1)})
+    return lines
 
 
 def _num(name):
@@ -189,24 +218,41 @@ def add_record(patient_id):
         notes = request.form.get("notes", "").strip()
         appointment_id = request.form.get("appointment_id") or None
         vitals = [_num(f) for f in ("bp_systolic", "bp_diastolic", "heart_rate", "temperature_c", "weight_kg")]
+        lines = _rx_lines(request.form)
 
+        # The record, the visit status and every medicine line go in one transaction.
+        conn = get_db()
+        cur = conn.cursor()
         try:
             if appointment_id:
-                # Marks the visit Completed and saves the record (with vitals) in one transaction.
-                execute(
+                # Marks the visit Completed (which also bills the consultation) and saves the record.
+                cur.execute(
                     "CALL sp_complete_visit(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (appointment_id, _did(), diagnosis, prescription, notes, *vitals),
                 )
+                cur.execute("SELECT record_id FROM medical_records WHERE appointment_id = %s ORDER BY record_id DESC LIMIT 1", (appointment_id,))
             else:
-                execute(
+                cur.execute(
                     """INSERT INTO medical_records (patient_id, doctor_id, diagnosis, prescription, notes,
                                                     bp_systolic, bp_diastolic, heart_rate, temperature_c, weight_kg)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING record_id""",
                     (patient_id, _did(), diagnosis, prescription, notes, *vitals),
                 )
-            flash("Medical record added.", "success")
+            record_id = cur.fetchone()[0]
+            for ln in lines:
+                cur.execute(
+                    """INSERT INTO prescription_items (record_id, medicine_id, dosage, frequency, duration_days, quantity)
+                       VALUES (%s, %s, %s, %s, %s, %s)""",
+                    (record_id, ln["medicine_id"], ln["dosage"], ln["frequency"], ln["days"], ln["qty"]),
+                )
+            conn.commit()
+            extra = f" {len(lines)} medicine{'s' if len(lines) != 1 else ''} sent to the pharmacy." if lines else ""
+            flash("Medical record added." + extra, "success")
         except DatabaseError as e:
+            conn.rollback()
             flash(error_message(e), "danger")
+        finally:
+            cur.close()
         return redirect(url_for("doctor.patient_detail", patient_id=patient_id))
 
     open_appointments = query_all(
@@ -218,6 +264,7 @@ def add_record(patient_id):
     return render_template(
         "doctor/add_record.html", person=person, open_appointments=open_appointments,
         preselect=request.args.get("appointment_id", type=int), last=vitals_series(patient_id, 1)["latest"],
+        medicines=query_all("SELECT medicine_id, name, form, stock_qty, expiry_date > CURRENT_DATE AS usable FROM medicines ORDER BY name"),
     )
 
 
@@ -258,3 +305,45 @@ def download_report(report_id):
         mimetype=row["file_type"] or "application/octet-stream",
         headers={"Content-Disposition": f"attachment; filename={row['file_name']}"},
     )
+
+
+# ---------------------------------------------------------------- in-patients
+@doctor_bp.route("/inpatients")
+@role_required("doctor")
+def inpatients():
+    mine = query_all("SELECT * FROM view_current_inpatients WHERE doctor_id = %s ORDER BY admitted_at", (_did(),))
+    discharged = query_all(
+        """SELECT a.*, p.full_name AS patient_name, w.name AS ward, b.bed_number,
+                  fn_stay_days(a.admitted_at, a.discharged_at) AS days
+           FROM admissions a JOIN patients p ON p.patient_id = a.patient_id JOIN beds b ON b.bed_id = a.bed_id
+           JOIN wards w ON w.ward_id = b.ward_id
+           WHERE a.doctor_id = %s AND a.status = 'Discharged' ORDER BY a.discharged_at DESC LIMIT 20""",
+        (_did(),),
+    )
+    return render_template("doctor/inpatients.html", mine=mine, discharged=discharged)
+
+
+@doctor_bp.route("/patients/<int:patient_id>/admit", methods=["POST"])
+@role_required("doctor")
+def admit_patient(patient_id):
+    from reception_routes import admit
+
+    try:
+        admit(patient_id, _did(), request.form["ward_id"], request.form["reason"].strip())
+        flash("Patient admitted under your care.", "success")
+    except DatabaseError as e:
+        flash(error_message(e), "danger")
+    return redirect(url_for("doctor.patient_detail", patient_id=patient_id))
+
+
+@doctor_bp.route("/inpatients/<int:admission_id>/discharge", methods=["POST"])
+@role_required("doctor")
+def discharge(admission_id):
+    if not query_one("SELECT 1 AS x FROM admissions WHERE admission_id = %s AND doctor_id = %s", (admission_id, _did())):
+        abort(404)
+    try:
+        execute("CALL sp_discharge_patient(%s, %s)", (admission_id, request.form.get("summary", "")))
+        flash("Patient discharged. The front desk will settle the bill.", "success")
+    except DatabaseError as e:
+        flash(error_message(e), "danger")
+    return redirect(request.form.get("back") or url_for("doctor.inpatients"))

@@ -264,3 +264,34 @@ def download_report(report_id):
         mimetype=row["file_type"] or "application/octet-stream",
         headers={"Content-Disposition": f"attachment; filename={row['file_name']}"},
     )
+
+
+@patient_bp.route("/bills")
+@role_required("patient")
+def bills():
+    invoices = query_all("SELECT * FROM view_invoice_summary WHERE patient_id = %s ORDER BY created_at DESC", (_pid(),))
+    items = query_all(
+        """SELECT ii.*, ii.quantity * ii.unit_price AS amount FROM invoice_items ii JOIN invoices i ON i.invoice_id = ii.invoice_id
+           WHERE i.patient_id = %s ORDER BY ii.created_at""",
+        (_pid(),),
+    )
+    by_invoice = {}
+    for it in items:
+        by_invoice.setdefault(it["invoice_id"], []).append(it)
+    stays = query_all(
+        """SELECT a.*, w.name AS ward, w.ward_type, b.bed_number, d.full_name AS doctor_name,
+                  fn_stay_days(a.admitted_at, COALESCE(a.discharged_at, LOCALTIMESTAMP)) AS days
+           FROM admissions a JOIN beds b ON b.bed_id = a.bed_id JOIN wards w ON w.ward_id = b.ward_id
+           JOIN doctors d ON d.doctor_id = a.doctor_id WHERE a.patient_id = %s ORDER BY a.admitted_at DESC""",
+        (_pid(),),
+    )
+    rx = query_all(
+        """SELECT pi.*, m.name AS medicine, mr.created_at AS prescribed_at, d.full_name AS doctor_name FROM prescription_items pi
+           JOIN medicines m ON m.medicine_id = pi.medicine_id JOIN medical_records mr ON mr.record_id = pi.record_id
+           JOIN doctors d ON d.doctor_id = mr.doctor_id
+           WHERE mr.patient_id = %s ORDER BY mr.created_at DESC, pi.item_id LIMIT 30""",
+        (_pid(),),
+    )
+    due = sum(float(i["balance"]) for i in invoices if i["status"] != "Paid")
+    spent = sum(float(i["paid"]) for i in invoices)
+    return render_template("patient/bills.html", invoices=invoices, by_invoice=by_invoice, stays=stays, rx=rx, due=due, spent=spent)

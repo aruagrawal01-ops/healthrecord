@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty, avatar %}
+{% block title %}Nursing Staff{% endblock %}
+{% block crumb %}Hospital{% endblock %}
+{% block page_title %}Nursing & Support Staff{% endblock %}
+{% block content %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-calendar3-week"></i></span>Shift cover by ward</h2></div>
+            <div class="table-wrap">
+                <table class="table-x">
+                    <thead><tr><th>Ward</th><th class="text-center">Morning</th><th class="text-center">Evening</th><th class="text-center">Night</th></tr></thead>
+                    <tbody>
+                        {% for r in roster %}
+                        <tr><td class="cell-main">{{ r.ward }}</td>
+                            {% for n in [r.morning, r.evening, r.night] %}<td class="text-center"><span class="badge-soft {{ 'st-inactive' if n == 0 else 'st-completed' }}">{{ n }}</span></td>{% endfor %}</tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-person-plus"></i></span>Add to roster</h2></div>
+            <div class="card-body">
+                <form method="POST" class="row g-2">
+                    <div class="col-12"><label class="form-label">Full name</label><input class="form-control" name="full_name" required></div>
+                    <div class="col-6"><label class="form-label">Role</label><select class="form-select" name="staff_role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></div>
+                    <div class="col-6"><label class="form-label">Shift</label><select class="form-select" name="shift">{% for s in shifts %}<option>{{ s }}</option>{% endfor %}</select></div>
+                    <div class="col-6"><label class="form-label">Ward</label><select class="form-select" name="ward_id"><option value="">Floating</option>{% for w in wards %}<option value="{{ w.ward_id }}">{{ w.name }}</option>{% endfor %}</select></div>
+                    <div class="col-6"><label class="form-label">Department</label><select class="form-select" name="department_id"><option value="">None</option>{% for d in departments %}<option value="{{ d.department_id }}">{{ d.name }}</option>{% endfor %}</select></div>
+                    <div class="col-8"><label class="form-label">Phone</label><input class="form-control" name="phone"></div>
+                    <div class="col-4 d-flex align-items-end"><button class="btn btn-primary w-100">Add</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="card-x">
+    <div class="card-head flex-wrap"><h2><span class="icon-chip amber"><i class="bi bi-person-badge"></i></span>{{ staff|length }} people</h2>
+        <div class="d-flex gap-2"><div class="input-icon" style="min-width:220px"><i class="bi bi-search"></i><input class="form-control form-control-sm" data-table-filter="#staffTable" placeholder="Search"></div>
+        <a href="{{ url_for('admin.export', name='staff') }}" class="btn btn-soft btn-sm"><i class="bi bi-download"></i> CSV</a></div></div>
+    <div class="table-wrap" style="max-height:640px">
+        <table class="table-x" id="staffTable">
+            <thead><tr><th data-sort>Name</th><th data-sort>Role</th><th data-sort>Ward</th><th data-sort>Shift</th><th>Phone</th><th data-sort>Joined</th><th>Status</th><th>Reassign</th></tr></thead>
+            <tbody>
+                {% for s in staff %}
+                <tr>
+                    <td><div class="d-flex align-items-center gap-2">{{ avatar(s.full_name, 'sm') }}<span class="cell-main">{{ s.full_name }}</span></div></td>
+                    <td>{{ s.staff_role }}</td><td class="small">{{ s.ward or 'Floating' }}</td><td>{{ s.shift }}</td><td class="small">{{ s.phone or '-' }}</td>
+                    <td data-value="{{ s.joined_on }}" class="small text-nowrap">{{ s.joined_on.strftime('%b %Y') }}</td>
+                    <td><form method="POST" action="{{ url_for('admin.toggle_staff', staff_id=s.staff_id) }}"><button class="btn btn-link btn-sm p-0">{{ status('Active' if s.is_active else 'Inactive') }}</button></form></td>
+                    <td>
+                        <form method="POST" action="{{ url_for('admin.edit_staff', staff_id=s.staff_id) }}" class="d-flex gap-1">
+                            <select class="form-select form-select-sm" name="ward_id" style="width:150px"><option value="">Floating</option>{% for w in wards %}<option value="{{ w.ward_id }}" {{ 'selected' if w.ward_id == s.ward_id }}>{{ w.name }}</option>{% endfor %}</select>
+                            <select class="form-select form-select-sm" name="shift" style="width:100px">{% for sh in shifts %}<option {{ 'selected' if sh == s.shift }}>{{ sh }}</option>{% endfor %}</select>
+                            <input type="hidden" name="staff_role" value="{{ s.staff_role }}">
+                            <button class="btn btn-soft btn-sm" aria-label="Save"><i class="bi bi-check-lg"></i></button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}<tr data-empty><td colspan="8">{{ empty('person-badge', 'No staff on the roster.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty %}
+{% block title %}Bills & Stays{% endblock %}
+{% block page_title %}Bills & Hospital Stays{% endblock %}
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card-x h-100"><div class="card-body"><div class="small text-muted fw-semibold">Amount due</div><div class="fs-3 fw-bold money {{ 'text-danger' if due > 0 }}">{{ due|inr }}</div><div class="small text-muted">Pay at the billing counter (cash, card, UPI or insurance).</div></div></div></div>
+    <div class="col-md-4"><div class="card-x h-100"><div class="card-body"><div class="small text-muted fw-semibold">Paid so far</div><div class="fs-3 fw-bold money">{{ spent|inr }}</div><div class="small text-muted">Across {{ invoices|length }} bill{{ '' if invoices|length == 1 else 's' }}</div></div></div></div>
+    <div class="col-md-4"><div class="card-x h-100"><div class="card-body"><div class="small text-muted fw-semibold">Hospital stays</div><div class="fs-3 fw-bold">{{ stays|length }}</div>
+        {% set cur = stays|selectattr('status', 'equalto', 'Admitted')|list %}<div class="small text-muted">{% if cur %}Currently in {{ cur[0].ward }}, bed {{ cur[0].bed_number }}{% else %}Not admitted now{% endif %}</div></div></div></div>
+</div>
+<div class="row g-4">
+    <div class="col-xl-7">
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-receipt"></i></span>My bills</h2></div>
+            <div class="card-body">
+                <div class="accordion" id="billAcc">
+                {% for i in invoices %}
+                    <div class="accordion-item">
+                        <h2 class="accordion-header"><button class="accordion-button collapsed d-flex gap-2" type="button" data-bs-toggle="collapse" data-bs-target="#b{{ i.invoice_id }}">
+                            <span class="fw-bold">#{{ i.invoice_id }}</span><span class="small text-muted">{{ i.created_at.strftime('%d %b %Y') }}{{ ' (in-patient)' if i.admission_id }}</span>
+                            <span class="ms-auto me-2 money">{{ i.total|inr }}</span>{{ status(i.status) }}</button></h2>
+                        <div id="b{{ i.invoice_id }}" class="accordion-collapse collapse" data-bs-parent="#billAcc">
+                            <div class="accordion-body small">
+                                {% for it in by_invoice.get(i.invoice_id, []) %}<div class="d-flex justify-content-between border-bottom py-1"><span>{{ it.description }}{% if it.quantity > 1 %} x {{ it.quantity }}{% endif %}</span><span class="money">{{ it.amount|inr }}</span></div>{% endfor %}
+                                {% if i.discount > 0 %}<div class="d-flex justify-content-between py-1"><span>Discount</span><span class="money">- {{ i.discount|inr }}</span></div>{% endif %}
+                                <div class="d-flex justify-content-between pt-2 fw-bold"><span>Paid {{ i.paid|inr }}</span><span>Balance {{ i.balance|inr }}</span></div>
+                            </div>
+                        </div>
+                    </div>
+                {% else %}{{ empty('receipt', 'No bills yet.') }}{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-5">
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-hospital"></i></span>Hospital stays</h2></div>
+            <div class="card-body">
+                <div class="timeline">
+                {% for st in stays %}
+                    <div class="tl-item"><div class="tl-time">{{ st.admitted_at.strftime('%d %b %Y') }} &middot; {{ st.days }} day{{ '' if st.days == 1 else 's' }} &middot; {{ status(st.status) }}</div>
+                        <div class="fw-semibold">{{ st.reason }}</div><div class="small text-muted">{{ st.ward }}, bed {{ st.bed_number }} &middot; {{ st.doctor_name }}</div>
+                        {% if st.discharge_summary %}<div class="small mt-1">{{ st.discharge_summary }}</div>{% endif %}</div>
+                {% else %}{{ empty('hospital', 'You have not been admitted.') }}{% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-capsule"></i></span>Medicines prescribed</h2></div>
+            <div class="card-body">
+                {% for r in rx %}
+                <div class="d-flex align-items-center gap-2 {{ 'mb-2' if not loop.last }}"><span class="badge-soft st-{{ r.status|lower }}">{{ r.status }}</span>
+                    <div class="min-w-0"><div class="fw-semibold small">{{ r.medicine }}</div><div class="small text-muted">{{ r.dosage }}, {{ r.frequency }}, {{ r.duration_days }} days &middot; {{ r.prescribed_at.strftime('%d %b') }}</div></div></div>
+                {% else %}{{ empty('capsule', 'No medicines on record.') }}{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

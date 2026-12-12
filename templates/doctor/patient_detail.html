@@ -20,6 +20,11 @@
         <div class="d-flex gap-2">
             <a href="{{ url_for('doctor.add_record', patient_id=person.patient_id) }}" class="btn btn-primary"><i class="bi bi-file-earmark-plus me-1"></i> Add Diagnosis</a>
             <a href="{{ url_for('doctor.request_lab_test', patient_id=person.patient_id) }}" class="btn btn-soft"><i class="bi bi-droplet-half me-1"></i> Request Lab Test</a>
+            {% if active_stay %}
+            <span class="badge-soft st-admitted align-self-center">In {{ active_stay.ward }}, bed {{ active_stay.bed_number }}</span>
+            {% else %}
+            <button class="btn btn-soft" data-bs-toggle="modal" data-bs-target="#admitModal"><i class="bi bi-hospital me-1"></i> Admit</button>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -54,6 +59,7 @@
             <li class="nav-item"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#tab-records" type="button">Medical Records <span class="badge bg-secondary-subtle text-body ms-1">{{ records|length }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-labs" type="button">Lab Tests <span class="badge bg-secondary-subtle text-body ms-1">{{ lab_tests|length }}</span></button></li>
             <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-appts" type="button">Appointment History <span class="badge bg-secondary-subtle text-body ms-1">{{ appointments|length }}</span></button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#tab-stays" type="button">Hospital Stays <span class="badge bg-secondary-subtle text-body ms-1">{{ stays|length }}</span></button></li>
         </ul>
     </div>
     <div class="tab-content">
@@ -66,7 +72,8 @@
                         <tr>
                             <td class="text-nowrap">{{ r.created_at.strftime('%d %b %Y') }}</td>
                             <td><div class="cell-main">{{ r.diagnosis }}</div>{% if r.notes %}<div class="cell-sub">{{ r.notes }}</div>{% endif %}</td>
-                            <td class="small">{{ r.prescription or '-' }}</td>
+                            <td class="small">{{ r.prescription or '-' }}
+                                {% for x in rx_by_record.get(r.record_id, []) %}<div class="mt-1"><span class="badge-soft st-{{ x.status|lower }}">{{ x.status }}</span> {{ x.name }}, {{ x.dosage }}, {{ x.frequency }} x {{ x.duration_days }}d</div>{% endfor %}</td>
                             <td class="small text-nowrap">{% if r.bp_systolic %}{{ r.bp_systolic }}/{{ r.bp_diastolic }}, {{ r.heart_rate }} bpm{% else %}-{% endif %}</td>
                             <td class="small">{{ r.doctor_name }}<div class="cell-sub">{{ r.department }}</div></td>
                         </tr>
@@ -105,8 +112,50 @@
                 </table>
             </div>
         </div>
+        <div class="tab-pane fade" id="tab-stays">
+            <div class="table-wrap" style="max-height:520px">
+                <table class="table-x">
+                    <thead><tr><th>Admitted</th><th>Ward / bed</th><th>Reason</th><th>Days</th><th>Doctor</th><th>Status</th><th></th></tr></thead>
+                    <tbody>
+                        {% for st in stays %}
+                        <tr><td class="text-nowrap">{{ st.admitted_at.strftime('%d %b %Y') }}</td><td>{{ st.ward }}<div class="cell-sub">Bed {{ st.bed_number }}</div></td>
+                            <td class="small">{{ st.reason }}{% if st.discharge_summary %}<div class="cell-sub">{{ st.discharge_summary }}</div>{% endif %}</td>
+                            <td>{{ st.days }}</td><td class="small">{{ st.doctor_name }}</td><td>{{ status(st.status) }}</td>
+                            <td class="text-end">{% if st.status == 'Admitted' and st.doctor_id == session.profile_id %}<button class="btn btn-soft btn-sm" data-bs-toggle="modal" data-bs-target="#dischargeModal">Discharge</button>{% endif %}</td></tr>
+                        {% else %}<tr data-empty><td colspan="7">{{ empty('hospital', 'Never admitted.') }}</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
+
+<div class="modal fade" id="admitModal" tabindex="-1" aria-labelledby="admitTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0" method="POST" action="{{ url_for('doctor.admit_patient', patient_id=person.patient_id) }}" style="border-radius:20px">
+            <div class="modal-header border-0"><h5 class="modal-title fw-bold" id="admitTitle">Admit {{ person.full_name }}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body">
+                <label class="form-label">Ward</label>
+                <select class="form-select mb-3" name="ward_id" required>{% for w in wards %}<option value="{{ w.ward_id }}">{{ w.ward }} ({{ w.available }} free)</option>{% endfor %}</select>
+                <label class="form-label">Reason</label><input class="form-control" name="reason" required>
+                <div class="small text-muted mt-2">The patient is admitted under your name. The first free bed in the ward is assigned.</div>
+            </div>
+            <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Admit</button></div>
+        </form>
+    </div>
+</div>
+{% if active_stay and active_stay.doctor_id == session.profile_id %}
+<div class="modal fade" id="dischargeModal" tabindex="-1" aria-labelledby="disTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0" method="POST" action="{{ url_for('doctor.discharge', admission_id=active_stay.admission_id) }}" style="border-radius:20px">
+            <input type="hidden" name="back" value="{{ request.path }}">
+            <div class="modal-header border-0"><h5 class="modal-title fw-bold" id="disTitle">Discharge summary</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body"><textarea class="form-control" name="summary" rows="5" required placeholder="Condition at discharge, medicines, follow-up"></textarea></div>
+            <div class="modal-footer border-0"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Close</button><button class="btn btn-primary">Discharge</button></div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>

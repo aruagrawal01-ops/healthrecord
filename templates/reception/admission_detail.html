@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, avatar %}
+{% block title %}Admission #{{ adm.admission_id }}{% endblock %}
+{% block crumb %}Admissions{% endblock %}
+{% block page_title %}Admission #{{ adm.admission_id }}{% endblock %}
+{% block content %}
+<div class="card-x mb-4">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        {{ avatar(adm.patient_name, 'lg') }}
+        <div class="flex-grow-1">
+            <h2 class="h4 fw-bold mb-1">{{ adm.patient_name }}</h2>
+            <div class="d-flex flex-wrap gap-2">
+                {{ status(adm.status) }}
+                <span class="badge-soft st-info">{{ adm.age }} yrs, {{ adm.gender }}</span>
+                <span class="badge-soft st-inactive">Blood {{ adm.blood_group or '-' }}</span>
+                <span class="badge-soft st-cancelled"><i class="bi bi-telephone"></i> {{ adm.phone or '-' }}</span>
+                {% if adm.emergency_contact %}<span class="badge-soft st-pending">Emergency {{ adm.emergency_contact }}</span>{% endif %}
+            </div>
+        </div>
+        {% if bill %}<a href="{{ url_for('reception.invoice', invoice_id=bill.invoice_id) }}" class="btn btn-soft"><i class="bi bi-receipt me-1"></i> Bill #{{ bill.invoice_id }}</a>{% endif %}
+    </div>
+</div>
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-clipboard2-pulse"></i></span>Stay</h2></div>
+            <div class="card-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-6 col-md-3"><div class="vital"><div class="k">Ward</div><div class="v fs-6">{{ adm.ward }}</div></div></div>
+                    <div class="col-6 col-md-3"><div class="vital"><div class="k">Bed</div><div class="v">{{ adm.bed_number }}</div></div></div>
+                    <div class="col-6 col-md-3"><div class="vital"><div class="k">Days billed</div><div class="v">{{ adm.days }}</div></div></div>
+                    <div class="col-6 col-md-3"><div class="vital"><div class="k">Rate</div><div class="v fs-6">{{ adm.daily_rate|inr }}</div></div></div>
+                </div>
+                <dl class="row small mb-0">
+                    <dt class="col-sm-4">Doctor</dt><dd class="col-sm-8">{{ adm.doctor_name }}</dd>
+                    <dt class="col-sm-4">Reason</dt><dd class="col-sm-8">{{ adm.reason }}</dd>
+                    <dt class="col-sm-4">Admitted</dt><dd class="col-sm-8">{{ adm.admitted_at.strftime('%d %b %Y, %H:%M') }}</dd>
+                    {% if adm.discharged_at %}<dt class="col-sm-4">Discharged</dt><dd class="col-sm-8">{{ adm.discharged_at.strftime('%d %b %Y, %H:%M') }}</dd>
+                    <dt class="col-sm-4">Summary</dt><dd class="col-sm-8">{{ adm.discharge_summary }}</dd>{% endif %}
+                </dl>
+            </div>
+        </div>
+        {% if bill %}
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-receipt"></i></span>Bill so far</h2>{{ status(bill.status) }}</div>
+            <div class="card-body row g-2 text-center">
+                <div class="col-4"><div class="vital"><div class="k">Total</div><div class="v fs-6">{{ bill.total|inr }}</div></div></div>
+                <div class="col-4"><div class="vital"><div class="k">Paid</div><div class="v fs-6">{{ bill.paid|inr }}</div></div></div>
+                <div class="col-4"><div class="vital"><div class="k">Balance</div><div class="v fs-6">{{ bill.balance|inr }}</div></div></div>
+                {% if adm.status == 'Admitted' %}<div class="col-12 small text-muted mt-2">Room charges are added when the patient is discharged or moved to another ward.</div>{% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% if adm.status == 'Admitted' %}
+    <div class="col-lg-5">
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-arrow-left-right"></i></span>Move to another bed</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('reception.transfer', admission_id=adm.admission_id) }}">
+                    <select class="form-select mb-2" name="bed_id" required><option value="">Choose a free bed</option>
+                        {% for b in free_beds %}<option value="{{ b.bed_id }}">{{ b.ward }} &middot; {{ b.bed_number }} ({{ b.daily_rate|inr }}/day)</option>{% endfor %}</select>
+                    <button class="btn btn-soft w-100">Transfer</button>
+                    <div class="small text-muted mt-2">Days already spent are billed at the current ward's rate first (<span class="mono">sp_transfer_bed</span>).</div>
+                </form>
+            </div>
+        </div>
+        <div class="card-x">
+            <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-door-open"></i></span>Discharge</h2></div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('reception.discharge', admission_id=adm.admission_id) }}" data-confirm="Discharge {{ adm.patient_name }} now?">
+                    <textarea class="form-control mb-2" name="summary" rows="4" required placeholder="Condition at discharge, medicines, follow-up date"></textarea>
+                    <button class="btn btn-primary w-100">Discharge patient</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

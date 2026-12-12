@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><title>Bill #{{ inv.invoice_id }} | MediRecord HMS</title>
+<style>
+body { font-family: Georgia, "Times New Roman", serif; color: #111; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.4rem; margin: 0; } .muted { color: #555; font-size: .9rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .92rem; }
+th, td { border-bottom: 1px solid #ccc; padding: .4rem .3rem; text-align: left; } td.r, th.r { text-align: right; }
+.head { display: flex; justify-content: space-between; border-bottom: 2px solid #111; padding-bottom: .6rem; }
+.tot td { border: 0; } .tot .b { font-weight: bold; }
+@media print { button { display: none; } }
+</style>
+</head>
+<body>
+<div class="head">
+    <div><h1>MediRecord Hospital</h1><div class="muted">Patient bill / receipt</div></div>
+    <div style="text-align:right"><b>Bill #{{ inv.invoice_id }}</b><div class="muted">{{ inv.created_at.strftime('%d %b %Y') }} &middot; {{ inv.status }}</div></div>
+</div>
+<p><b>{{ patient.full_name }}</b> (patient #{{ patient.patient_id }}, {{ patient.age }} yrs, {{ patient.gender }})<br>
+{% if adm %}In-patient: {{ adm.ward }}, bed {{ adm.bed_number }}, admitted {{ adm.admitted_at.strftime('%d %b %Y') }}{% if adm.discharged_at %}, discharged {{ adm.discharged_at.strftime('%d %b %Y') }}{% endif %}{% else %}Out-patient{% endif %}</p>
+<table>
+    <tr><th>#</th><th>Item</th><th>Category</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr>
+    {% for it in items %}<tr><td>{{ loop.index }}</td><td>{{ it.description }}</td><td>{{ it.category }}</td><td class="r">{{ it.quantity }}</td><td class="r">{{ it.unit_price|inr }}</td><td class="r">{{ it.amount|inr }}</td></tr>{% endfor %}
+</table>
+<table class="tot">
+    <tr><td class="r">Gross</td><td class="r" style="width:140px">{{ inv.gross|inr }}</td></tr>
+    {% if inv.discount > 0 %}<tr><td class="r">Discount</td><td class="r">- {{ inv.discount|inr }}</td></tr>{% endif %}
+    <tr class="b"><td class="r b">Total</td><td class="r b">{{ inv.total|inr }}</td></tr>
+    <tr><td class="r">Paid</td><td class="r">{{ inv.paid|inr }}</td></tr>
+    <tr><td class="r b">Balance</td><td class="r b">{{ inv.balance|inr }}</td></tr>
+</table>
+{% if payments %}<p class="muted">Payments: {% for p in payments %}{{ p.paid_at.strftime('%d %b') }} {{ p.method }} {{ p.amount|inr }}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+<p class="muted">This is a computer-generated bill.</p>
+<button onclick="window.print()">Print</button>
+</body>
+</html>

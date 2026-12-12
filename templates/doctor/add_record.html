@@ -24,6 +24,25 @@
                 <div><label class="form-label" for="notes">Notes and advice</label><textarea class="form-control" id="notes" name="notes" rows="2"></textarea></div>
             </div>
         </div>
+        <div class="card-x mb-4">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-capsule"></i></span>Send medicines to the pharmacy</h2><button type="button" class="btn btn-soft btn-sm" id="addRx"><i class="bi bi-plus-lg"></i> Add medicine</button></div>
+            <div class="card-body">
+                <div class="rx-row small text-muted fw-semibold mb-1 d-none d-md-grid"><span>Medicine</span><span>Dose</span><span>How often</span><span>Days</span><span>Qty</span><span></span></div>
+                <div id="rxRows"></div>
+                <div class="small text-muted mt-2">Each line is saved as a <span class="mono">prescription_items</span> row in the same transaction as the record and appears in the pharmacy queue. The free-text box above stays for advice.</div>
+            </div>
+        </div>
+        <template id="rxTpl">
+            <div class="rx-row mb-2">
+                <select class="form-select form-select-sm" name="rx_medicine"><option value="">Choose...</option>{% for m in medicines %}<option value="{{ m.medicine_id }}" {{ 'disabled' if not m.usable }}>{{ m.name }} ({{ m.form }}, {{ m.stock_qty }} in stock{{ ', expired' if not m.usable }})</option>{% endfor %}</select>
+                <input class="form-control form-control-sm" name="rx_dosage" placeholder="500 mg">
+                <input class="form-control form-control-sm" name="rx_frequency" placeholder="Twice daily" list="freqs">
+                <input type="number" min="1" max="365" class="form-control form-control-sm" name="rx_days" value="5">
+                <input type="number" min="1" class="form-control form-control-sm" name="rx_qty" value="10">
+                <button type="button" class="btn btn-ghost btn-sm" data-remove aria-label="Remove line"><i class="bi bi-x-lg"></i></button>
+            </div>
+        </template>
+        <datalist id="freqs"><option>Once daily</option><option>Twice daily</option><option>Thrice daily</option><option>At night</option><option>As needed</option><option>Every 6 hours</option></datalist>
     </div>
     <div class="col-lg-4">
         <div class="card-x mb-4">
@@ -44,4 +63,13 @@
     </div>
 </div>
 </form>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const box = document.getElementById("rxRows"), tpl = document.getElementById("rxTpl");
+    const add = () => { const n = tpl.content.cloneNode(true); n.querySelector("[data-remove]").addEventListener("click", (e) => e.target.closest(".rx-row").remove()); box.appendChild(n); };
+    document.getElementById("addRx").addEventListener("click", add); add();
+})();
+</script>
 {% endblock %}

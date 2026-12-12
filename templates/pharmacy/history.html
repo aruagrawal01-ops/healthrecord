@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty %}
+{% block title %}Dispensed{% endblock %}
+{% block crumb %}Pharmacy{% endblock %}
+{% block page_title %}Dispensing History{% endblock %}
+{% block content %}
+<div class="card-x">
+    <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-clock-history"></i></span>Last {{ rows|length }} lines dispensed</h2>
+        <div class="input-icon" style="min-width:240px"><i class="bi bi-search"></i><input class="form-control form-control-sm" data-table-filter="#histTable" placeholder="Search patient or medicine"></div></div>
+    <div class="table-wrap" style="max-height:640px">
+        <table class="table-x" id="histTable">
+            <thead><tr><th data-sort>When</th><th data-sort>Patient</th><th data-sort>Medicine</th><th data-sort="num">Qty</th><th data-sort="num">Value</th><th>Prescribed by</th><th>Dispensed by</th></tr></thead>
+            <tbody>
+                {% for r in rows %}
+                <tr>
+                    <td data-value="{{ r.dispensed_at }}" class="text-nowrap">{{ r.dispensed_at.strftime('%d %b %Y %H:%M') }}</td>
+                    <td class="cell-main">{{ r.patient_name }}</td>
+                    <td>{{ r.medicine }}<div class="cell-sub">{{ r.dosage }}, {{ r.frequency }}</div></td>
+                    <td data-value="{{ r.quantity }}">{{ r.quantity }}</td>
+                    <td data-value="{{ r.quantity * r.unit_price }}" class="money">{{ (r.quantity * r.unit_price)|inr }}</td>
+                    <td class="small">{{ r.doctor_name }}</td>
+                    <td class="small">{{ r.pharmacist_name or '-' }}</td>
+                </tr>
+                {% else %}<tr data-empty><td colspan="7">{{ empty('clock-history', 'Nothing dispensed yet.') }}</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

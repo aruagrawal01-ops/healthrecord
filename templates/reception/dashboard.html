@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "macros.html" import stat, empty, avatar %}
+{% block title %}Front Desk{% endblock %}
+{% block page_title %}Front Desk{% endblock %}
+{% block content %}
+<div class="hero mb-4">
+    <div class="row align-items-center g-3">
+        <div class="col-lg-7">
+            <h2>Hello, {{ current_name.split()[0] }}</h2>
+            <p>{{ stats.occupied_beds }} of {{ stats.total_beds }} beds are in use, {{ stats.opd_today }} OPD visits are booked today and {{ stats.outstanding|inr }} is still to be collected.</p>
+        </div>
+        <div class="col-lg-5 text-lg-end d-flex gap-2 justify-content-lg-end flex-wrap">
+            <a href="{{ url_for('reception.admissions') }}" class="btn btn-light"><i class="bi bi-hospital me-1"></i> Admit a patient</a>
+            <a href="{{ url_for('reception.appointments') }}" class="btn btn-light"><i class="bi bi-calendar2-plus me-1"></i> Book OPD</a>
+        </div>
+    </div>
+</div>
+<div class="row g-3 mb-4 stagger">
+    <div class="col-6 col-xl-3">{{ stat('hospital', 'g1', stats.inpatients, 'In-patients now', '', stats.admitted_today ~ ' admitted, ' ~ stats.discharged_today ~ ' discharged today') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('grid-3x3-gap', 'g3', stats.total_beds - stats.occupied_beds, 'Beds not occupied') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('cash-stack', 'g4', stats.collected_today|round|int, 'Collected today (Rs)') }}</div>
+    <div class="col-6 col-xl-3">{{ stat('receipt', 'g2', stats.outstanding|round|int, 'Outstanding (Rs)') }}</div>
+</div>
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-hospital"></i></span>Ward occupancy</h2><a href="{{ url_for('reception.beds') }}" class="small fw-semibold">Bed board</a></div>
+            <div class="card-body">
+                {% for w in wards %}
+                <div class="d-flex align-items-center gap-3 {{ 'mb-3' if not loop.last }}">
+                    <div style="width:170px" class="min-w-0"><div class="fw-semibold text-truncate">{{ w.ward }}</div><div class="small text-muted">{{ w.ward_type }} &middot; {{ w.daily_rate|inr }}/day</div></div>
+                    <div class="flex-grow-1"><div class="meter {{ 'hot' if (w.occupancy_pct or 0) >= 80 }}"><span style="width:{{ w.occupancy_pct or 0 }}%"></span></div></div>
+                    <div class="small fw-bold text-nowrap" style="width:90px">{{ w.occupied }}/{{ w.total_beds }} <span class="text-muted fw-normal">({{ w.available }} free)</span></div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-graph-up"></i></span>Collections, 14 days</h2></div>
+            <div class="card-body"><div style="height:280px"><canvas id="collChart"></canvas></div></div>
+        </div>
+    </div>
+</div>
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip coral"><i class="bi bi-arrow-left-right"></i></span>Admissions and discharges (since yesterday)</h2></div>
+            <div class="card-body">
+                <div class="timeline">
+                    {% for m in movements %}
+                    <div class="tl-item"><div class="tl-time">{{ m.at.strftime('%d %b %H:%M') }} &middot; <span class="badge-soft st-{{ m.kind|lower }}">{{ m.kind }}</span></div>
+                        <a class="fw-semibold text-body" href="{{ url_for('reception.admission_detail', admission_id=m.admission_id) }}">{{ m.patient_name }}</a><div class="small text-muted">{{ m.ward }}, bed {{ m.bed_number }}</div></div>
+                    {% else %}{{ empty('arrow-left-right', 'No movements yet.') }}{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip amber"><i class="bi bi-cash-coin"></i></span>Latest payments</h2><a href="{{ url_for('reception.billing') }}" class="small fw-semibold">Billing</a></div>
+            <div class="card-body">
+                {% for p in payments %}
+                <div class="d-flex align-items-center gap-3 {{ 'mb-3' if not loop.last }}">
+                    {{ avatar(p.patient_name, 'sm') }}
+                    <div class="flex-grow-1 min-w-0"><a class="fw-semibold text-body" href="{{ url_for('reception.invoice', invoice_id=p.invoice_id) }}">{{ p.patient_name }}</a><div class="small text-muted">Bill #{{ p.invoice_id }} &middot; {{ p.method }} &middot; {{ p.paid_at.strftime('%d %b %H:%M') }}</div></div>
+                    <div class="fw-bold money">{{ p.amount|inr }}</div>
+                </div>
+                {% else %}{{ empty('cash', 'No payments yet.') }}{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const coll = {{ collections|tojson }};
+mrChart("collChart", { type: "line", data: { labels: coll.labels, datasets: [{ label: "Collected", data: coll.values, borderColor: "#14b8a6", backgroundColor: "rgba(20,184,166,.15)", fill: true, tension: .35 }] },
+    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } } });
+</script>
+{% endblock %}

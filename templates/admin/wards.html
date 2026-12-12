@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty %}
+{% block title %}Wards & Beds{% endblock %}
+{% block crumb %}Hospital{% endblock %}
+{% block page_title %}Wards & Beds{% endblock %}
+{% block content %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip"><i class="bi bi-building-add"></i></span>Open a new ward</h2></div>
+            <div class="card-body">
+                <form method="POST" class="row g-2">
+                    <div class="col-md-4"><label class="form-label">Name</label><input class="form-control" name="name" required placeholder="e.g. Burns Unit"></div>
+                    <div class="col-md-3"><label class="form-label">Type</label><select class="form-select" name="ward_type">{% for t in ward_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+                    <div class="col-md-3"><label class="form-label">Department</label><select class="form-select" name="department_id"><option value="">Shared</option>{% for d in departments %}<option value="{{ d.department_id }}">{{ d.name }}</option>{% endfor %}</select></div>
+                    <div class="col-md-2"><label class="form-label">Floor</label><input type="number" min="0" max="20" class="form-control" name="floor" value="1"></div>
+                    <div class="col-md-3"><label class="form-label">Rate per day</label><input type="number" min="0" step="50" class="form-control" name="daily_rate" required></div>
+                    <div class="col-md-3"><label class="form-label">Beds</label><input type="number" min="1" max="60" class="form-control" name="beds" value="8"></div>
+                    <div class="col-md-3"><label class="form-label">Bed prefix</label><input class="form-control" name="prefix" maxlength="4" placeholder="BU"></div>
+                    <div class="col-md-3 d-flex align-items-end"><button class="btn btn-primary w-100">Create ward</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card-x h-100">
+            <div class="card-head"><h2><span class="icon-chip violet"><i class="bi bi-stopwatch"></i></span>Average stay</h2></div>
+            <div class="card-body">
+                {% for l in los %}<div class="d-flex justify-content-between small {{ 'mb-2' if not loop.last }}"><span class="fw-semibold">{{ l.ward_type }}</span><span>{{ l.avg_days }} days <span class="text-muted">({{ l.stays }} stays)</span></span></div>
+                {% else %}{{ empty('stopwatch', 'No discharges yet.') }}{% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% for w in wards %}
+<div class="card-x mb-3">
+    <div class="card-head flex-wrap">
+        <h2><span class="icon-chip {{ ['', 'violet', 'coral', 'amber', 'sky'][loop.index0 % 5] }}"><i class="bi bi-hospital"></i></span>{{ w.ward }}
+            <span class="small text-muted fw-normal ms-1">{{ w.ward_type }} &middot; floor {{ w.floor }}{% if w.department %} &middot; {{ w.department }}{% endif %} &middot; {{ w.occupied }}/{{ w.total_beds }} occupied, {{ w.maintenance }} under maintenance</span></h2>
+        <form method="POST" action="{{ url_for('admin.edit_ward', ward_id=w.ward_id) }}" class="d-flex gap-2 align-items-center">
+            <span class="small text-muted">Rate</span><input type="number" min="0" step="50" class="form-control form-control-sm" style="width:100px" name="daily_rate" value="{{ w.daily_rate|int }}">
+            <span class="small text-muted">Floor</span><input type="number" min="0" max="20" class="form-control form-control-sm" style="width:64px" name="floor" value="{{ w.floor }}">
+            <span class="small text-muted">+ beds</span><input type="number" min="0" max="30" class="form-control form-control-sm" style="width:64px" name="add_beds" value="0">
+            <button class="btn btn-soft btn-sm">Save</button>
+        </form>
+    </div>
+    <div class="card-body">
+        <div class="bed-grid">
+            {% for b in by_ward.get(w.ward_id, []) %}
+            <div class="bed {{ b.status|lower }}">
+                <div class="no"><i class="bi bi-{{ 'person-fill' if b.status == 'Occupied' else ('tools' if b.status == 'Maintenance' else 'check-circle') }}"></i>{{ b.bed_number }}</div>
+                <div class="who">{{ b.patient_name or b.status }}</div>
+                {% if b.status != 'Occupied' %}
+                <form method="POST" action="{{ url_for('admin.toggle_bed', bed_id=b.bed_id) }}"><button class="btn btn-link btn-sm p-0 small">{{ 'Back in service' if b.status == 'Maintenance' else 'Maintenance' }}</button></form>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% endblock %}
